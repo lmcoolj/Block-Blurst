@@ -49,6 +49,7 @@ final class GameScene: SKScene {
         var origin: Cell?
     }
     private var drag: Drag?
+    private let haptics = Haptics()
     /// Blocks currently tinted because the dragged piece would clear their line.
     private var previewTinted: [Int] = []
 
@@ -233,6 +234,7 @@ final class GameScene: SKScene {
         node.alpha = 1
         node.zPosition = 10
         drag = Drag(node: node, touch: touch, origin: nil)
+        haptics.prepare()
         node.run(.scale(to: 1, duration: 0.08))
         updateDrag(to: point)
     }
@@ -354,24 +356,47 @@ final class GameScene: SKScene {
         dragged.node.removeFromParent()
         trayNodes[slot] = nil
 
-        // Placed blocks settle in.
+        let placedCenters = result.change.placedCells.map(cellCenter)
+        let pieceCenter = CGPoint(x: placedCenters.map(\.x).reduce(0, +) / CGFloat(placedCenters.count),
+                                  y: placedCenters.map(\.y).reduce(0, +) / CGFloat(placedCenters.count))
+
+        // Placed blocks drop in and settle with a tiny bounce.
         for cell in result.change.placedCells {
             let block = addBlock(at: cell, colorIndex: result.shape.colorIndex)
-            block.setScale(1.12)
-            block.run(.scale(to: 1, duration: 0.1))
+            block.setScale(1.1)
+            let down = SKAction.scale(to: 0.95, duration: 0.07)
+            down.timingMode = .easeIn
+            let up = SKAction.scale(to: 1, duration: 0.08)
+            up.timingMode = .easeOut
+            block.run(.sequence([down, up]))
         }
 
-        // Cleared blocks pop and fade.
+        // Cleared blocks burst outward in a quick wave that starts at the placed piece.
         for cleared in result.change.clearedCells {
             guard let block = blockNodes.removeValue(forKey: cleared.cell.index) else { continue }
+            let center = cellCenter(cleared.cell)
+            let distance = hypot(center.x - pieceCenter.x, center.y - pieceCenter.y) / metrics.cell
+            let delay = 0.04 + Double(distance) * 0.018
             block.removeAllActions()
             block.zPosition = 1
+            let swell = SKAction.scale(to: 1.28, duration: 0.15)
+            swell.timingMode = .easeOut
             block.run(.sequence([
-                .wait(forDuration: 0.06),
-                .group([.scale(to: 1.25, duration: 0.18), .fadeOut(withDuration: 0.18)]),
+                .wait(forDuration: delay),
+                .group([swell, .fadeOut(withDuration: 0.15)]),
                 .removeFromParent(),
             ]))
+            burstShards(at: center, color: theme.color(forGroup: cleared.colorIndex), delay: delay)
         }
+
+        let lines = result.change.linesCleared
+        if lines > 0 {
+            haptics.cleared(lines: lines)
+            floatPoints(result.clearPoints, at: pieceCenter)
+        } else {
+            haptics.placed()
+        }
+        if result.points > 0 { popScore() }
 
         updateHUD()
         if result.dealtNewTray {
@@ -382,11 +407,76 @@ final class GameScene: SKScene {
         onGameChanged?(game)
 
         if result.isGameOver {
-            run(.wait(forDuration: 0.6)) { [weak self] in
+            // Let the last move finish, then fade the board so the end reads clearly.
+            run(.wait(forDuration: 0.35)) { [weak self] in
+                guard let self else { return }
+                self.haptics.gameOver()
+                for (index, block) in self.blockNodes {
+                    let row = Double(index / Board.size)
+                    block.run(.sequence([.wait(forDuration: row * 0.025), .fadeAlpha(to: 0.4, duration: 0.2)]))
+                }
+                for node in self.trayNodes.compactMap({ $0 }) { node.run(.fadeAlpha(to: 0.2, duration: 0.2)) }
+            }
+            run(.wait(forDuration: 0.9)) { [weak self] in
                 guard let self else { return }
                 self.onGameOver?(self.game)
             }
         }
+    }
+}
+
+// MARK: - Effects
+
+extension GameScene {
+    /// Three small shards fly out of a cleared block, spin and fade.
+    fileprivate func burstShards(at point: CGPoint, color: UIColor, delay: TimeInterval) {
+        let side = max(4, metrics.block * 0.26)
+        for _ in 0..<3 {
+            let shard = SKSpriteNode(color: color, size: CGSize(width: side, height: side))
+            shard.position = point
+            shard.alpha = 0
+            effectLayer.addChild(shard)
+            let angle = CGFloat.random(in: 0..<(2 * .pi))
+            let reach = metrics.cell * CGFloat.random(in: 0.7...1.3)
+            let move = SKAction.moveBy(x: cos(angle) * reach, y: sin(angle) * reach, duration: 0.32)
+            move.timingMode = .easeOut
+            shard.run(.sequence([
+                .wait(forDuration: delay),
+                .fadeIn(withDuration: 0),
+                .group([move,
+                        .rotate(byAngle: CGFloat.random(in: -3...3), duration: 0.32),
+                        .scale(to: 0.3, duration: 0.32),
+                        .sequence([.wait(forDuration: 0.12), .fadeOut(withDuration: 0.2)])]),
+                .removeFromParent(),
+            ]))
+        }
+    }
+
+    /// "+30" rises from where lines were cleared.
+    fileprivate func floatPoints(_ points: Int, at point: CGPoint) {
+        let label = SKLabelNode()
+        label.attributedText = NSAttributedString(string: "+\(points)", attributes: [
+            .font: UIFont.systemFont(ofSize: 26, weight: .heavy),
+            .foregroundColor: theme.primaryText,
+        ])
+        label.verticalAlignmentMode = .center
+        label.position = point
+        label.setScale(0.6)
+        effectLayer.addChild(label)
+        let rise = SKAction.moveBy(x: 0, y: metrics.cell * 0.9, duration: 0.7)
+        rise.timingMode = .easeOut
+        label.run(.sequence([
+            .group([rise,
+                    .sequence([.scale(to: 1.05, duration: 0.12), .scale(to: 1, duration: 0.1)]),
+                    .sequence([.wait(forDuration: 0.4), .fadeOut(withDuration: 0.3)])]),
+            .removeFromParent(),
+        ]))
+    }
+
+    fileprivate func popScore() {
+        scoreLabel.removeAction(forKey: "pop")
+        scoreLabel.setScale(1)
+        scoreLabel.run(.sequence([.scale(to: 1.12, duration: 0.07), .scale(to: 1, duration: 0.12)]), withKey: "pop")
     }
 }
 

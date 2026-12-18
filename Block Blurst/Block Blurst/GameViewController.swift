@@ -46,6 +46,9 @@ final class GameViewController: UIViewController {
             scene.bestScore = bestScore
             scene.onGameOver = { [weak self] game in self?.showGameOver(for: game) }
             self.scene = scene
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-slowmo") { scene.speed = 0.1 }
+            #endif
             skView.presentScene(scene)
         }
         scene?.safeInsets = view.safeAreaInsets

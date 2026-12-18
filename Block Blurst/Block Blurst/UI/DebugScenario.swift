@@ -3,7 +3,8 @@
 //  Block Blurst
 //
 //  DEBUG builds only: start from a preset board to check clears and game over
-//  quickly. Launch with `-scenario clear` or `-scenario gameover`.
+//  quickly. Launch with `-scenario clear` or `-scenario gameover`;
+//  add `-slowmo` to play animations at 1/10 speed.
 //
 
 #if DEBUG
