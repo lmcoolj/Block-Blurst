@@ -25,6 +25,14 @@ button{font:inherit;cursor:pointer}
 .tag{font-size:clamp(20px,3.4vw,26px);font-weight:900;color:var(--accent);margin-top:-6px}
 .lede{font-size:18px;color:var(--soft);max-width:30em}
 .perks{list-style:none;padding:0;margin:4px 0 14px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:34em}
+.app{margin-top:28px;background:var(--board);border-radius:28px;padding:24px clamp(18px,4vw,32px);max-width:640px;width:100%}
+.app h2{font-size:clamp(24px,4vw,30px);margin-bottom:6px}
+.app p{color:var(--soft);margin-bottom:16px}
+.app ul{list-style:none;padding:0;margin:0 0 20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;text-align:left}
+.app li{background:var(--bg);border-radius:16px;padding:12px 14px;color:var(--soft);font-size:15px;line-height:1.35}
+.app li b{display:block;color:var(--ink);font-size:16px;margin-bottom:2px}
+.soon{min-height:52px;padding:0 28px;border-radius:16px;border:2px dashed var(--accent);background:transparent;color:var(--accent);font-weight:900;font-size:18px;cursor:default}
+@media(max-width:480px){.app ul{grid-template-columns:minmax(0,1fr)}}
 .perks li{background:var(--board);border-radius:99px;padding:6px 14px;font-weight:800;font-size:15px}
 .perks li::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--accent);margin-right:8px;vertical-align:1px}
 .perks li:nth-child(5n+2)::before{background:#3fd6c8}.perks li:nth-child(5n+3)::before{background:#ffc066}.perks li:nth-child(5n+4)::before{background:#ff8fa2}.perks li:nth-child(5n)::before{background:#ae79ee}
@@ -63,13 +71,27 @@ canvas#play{display:block;width:100%;touch-action:none;user-select:none;-webkit-
   <div class="logo"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="230" fill="#1C1E2D"/><rect x="136" y="136" width="232" height="232" rx="42" fill="#3FD6C8"/><rect x="136" y="396" width="232" height="232" rx="42" fill="#64C3F8"/><rect x="396" y="396" width="232" height="232" rx="42" fill="#AE79EE"/><rect x="136" y="656" width="232" height="232" rx="42" fill="#7382FF"/><rect x="396" y="656" width="232" height="232" rx="42" fill="#FFC066"/><rect x="656" y="656" width="232" height="232" rx="42" fill="#3FD6C8"/><rect x="707.6" y="107.6" width="208.8" height="208.8" rx="37.6" fill="#FF8FA2" transform="rotate(14 812 212)"/><rect x="495" y="211" width="70" height="70" rx="12.6" fill="#FF8FA2" transform="rotate(-22 530 246)"/><rect x="775" y="489" width="54" height="54" rx="9.7" fill="#FF8FA2" transform="rotate(28 802 516)"/></svg></div>
   <h1>Block Blurst</h1>
   <p class="tag">The block puzzle without the bloat.</p>
-  <p class="lede">Drag pieces onto the 8×8 board. Fill a row or a column to clear it. Clear several at once for a combo.</p>
+  <p class="lede">Drag pieces onto the 8×8 board. Fill a row or a column to clear it.</p>
   <ul class="perks">
-    <li>No ads</li><li>No pop-ups</li><li>No accounts</li><li>No tracking</li><li>Every tray is guaranteed to fit</li>
+    <li>No ads</li><li>No pop-ups</li><li>No accounts</li><li>No tracking</li>
   </ul>
   <button class="big" id="playbtn">Play</button>
   <button class="link" id="homenew" hidden>New game</button>
   <p class="best" id="homebest"></p>
+
+  <div class="app">
+    <h2>Even better on iPhone and iPad</h2>
+    <p>The app is made for your hands, with everything the web can't do.</p>
+    <ul>
+      <li><b>Haptics</b>You feel every pick-up, snap and combo</li>
+      <li><b>Fully offline</b>Plays anywhere, makes no network requests</li>
+      <li><b>Drag sensitivity</b>Reach across the board with a small thumb move</li>
+      <li><b>iPad layouts</b>Board and tray side by side, or stacked</li>
+      <li><b>Always saved</b>Close it mid-game and pick up where you left off</li>
+      <li><b>Still no bloat</b>No ads, accounts, tracking or permissions</li>
+    </ul>
+    <button class="soon" id="soon" aria-disabled="true">Coming soon</button>
+  </div>
 </section>
 
 <section id="game" class="page" hidden>
