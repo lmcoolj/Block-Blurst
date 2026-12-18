@@ -2,6 +2,10 @@
 
 # Block Blurst
 
+[![GitHub stars](https://img.shields.io/github/stars/lmcoolj/Block-Blurst?style=social)](https://github.com/lmcoolj/Block-Blurst/stargazers)
+
+Like it? Give it a star. It helps more people find the game.
+
 A calm, ad-free block-placement puzzle for iPhone and iPad. Drag pieces from a tray of
 three onto an 8×8 board. When a row or column fills up, it bursts. The game ends
 when none of the pieces in your tray fit anywhere.
@@ -204,7 +208,7 @@ menu and settings scroll if the window is too short for them.
 
 `Web/index.html` is a homepage and a playable web version of the game in one file with no
 dependencies: the same pieces, fair deals, combos, BLOCK BLURST, block skins and synthesized
-sounds. It makes no network requests. Your game and best score are kept in the browser's local
+sounds. Its only network request is the GitHub star count. Your game and best score are kept in the browser's local
 storage. Open the file in a browser, or serve the folder:
 
 ```bash
