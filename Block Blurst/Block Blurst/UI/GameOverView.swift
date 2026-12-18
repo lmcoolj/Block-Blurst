@@ -14,8 +14,9 @@ struct GameOverView: View {
     let isNewBest: Bool
     let onPlayAgain: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var appeared = false
-    private var theme: Theme { Theme.current }
+    private var theme: Theme { Theme.forStyle(colorScheme == .dark ? .dark : .light) }
 
     var body: some View {
         ZStack {
@@ -23,35 +24,41 @@ struct GameOverView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 18) {
+                HStack(spacing: 5) {
+                    ForEach(0..<5, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 3.5)
+                            .fill(Color(theme.pieceColors[i]))
+                            .frame(width: 18, height: 18)
+                            .rotationEffect(.degrees(Double(i - 2) * 6))
+                    }
+                }
+                .accessibilityHidden(true)
+
                 Text("Out of room")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Color(theme.secondaryText))
-                    .textCase(.uppercase)
-                    .kerning(1.5)
+                    .font(.system(size: 26, weight: .heavy))
+                    .foregroundStyle(Color(theme.primaryText))
 
                 Text(score, format: .number)
-                    .font(.system(size: 64, weight: .bold).monospacedDigit())
+                    .font(.system(size: 64, weight: .heavy).monospacedDigit())
                     .foregroundStyle(Color(theme.primaryText))
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
                     .contentTransition(.numericText())
 
-                Text(isNewBest ? "New best score" : "Best \(best.formatted())")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Color(isNewBest ? theme.accent : theme.secondaryText))
+                Text(isNewBest ? "New best score!" : "Best \(best.formatted())")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(isNewBest ? .white : Color(theme.secondaryText))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Color(isNewBest ? theme.accent : theme.boardBackground), in: .rect(cornerRadius: 10))
 
-                Button(action: onPlayAgain) {
-                    Text("Play again")
-                        .font(.system(size: 19, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Color(theme.accent), in: .rect(cornerRadius: 14))
-                        .foregroundStyle(.white)
-                }
-                .padding(.top, 6)
+                GameButton(title: "Play again", style: .filled(theme.accent), action: onPlayAgain)
+                    .padding(.top, 6)
                 .accessibilityIdentifier("playAgain")
             }
             .padding(28)
             .frame(maxWidth: 320)
-            .background(Color(theme.card), in: .rect(cornerRadius: 24))
+            .background(Color(theme.card), in: .rect(cornerRadius: 30))
             .padding(32)
             .scaleEffect(appeared ? 1 : 0.92)
             .opacity(appeared ? 1 : 0)

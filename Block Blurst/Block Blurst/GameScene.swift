@@ -199,10 +199,13 @@ final class GameScene: SKScene {
 
         let trayHeight = side * 0.42
         let spare = max(0, available - side - trayHeight)
-        let boardTop = top - hudHeight - spare * 0.3
+        // Share leftover height on tall phones: a little above the board, a little more
+        // between board and tray, and the rest under the tray so it sits within thumb reach
+        // without floating halfway down an empty screen.
+        let boardTop = top - hudHeight - spare * 0.25
         boardRect = CGRect(x: (size.width - side) / 2, y: boardTop - side, width: side, height: side)
         gridOrigin = CGPoint(x: boardRect.minX + padding, y: boardRect.maxY - padding)
-        trayCenterY = (boardRect.minY + bottom) / 2
+        trayCenterY = boardRect.minY - trayHeight / 2 - spare * 0.3
         trayScale = min(0.62, (size.width / 3 * 0.84) / (5 * cell))
 
         // HUD

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Block Blurst</title>
+  <rect width="1024" height="1024" rx="230" fill="#1C1E2D"/>
+  <rect x="136.0" y="136.0" width="232.0" height="232.0" rx="41.8" fill="#3FD6C8" transform="rotate(0.0 252.0 252.0)"/>
+  <rect x="136.0" y="396.0" width="232.0" height="232.0" rx="41.8" fill="#64C3F8" transform="rotate(0.0 252.0 512.0)"/>
+  <rect x="396.0" y="396.0" width="232.0" height="232.0" rx="41.8" fill="#AE79EE" transform="rotate(0.0 512.0 512.0)"/>
+  <rect x="136.0" y="656.0" width="232.0" height="232.0" rx="41.8" fill="#7382FF" transform="rotate(0.0 252.0 772.0)"/>
+  <rect x="396.0" y="656.0" width="232.0" height="232.0" rx="41.8" fill="#FFC066" transform="rotate(0.0 512.0 772.0)"/>
+  <rect x="656.0" y="656.0" width="232.0" height="232.0" rx="41.8" fill="#3FD6C8" transform="rotate(0.0 772.0 772.0)"/>
+  <rect x="707.6" y="107.6" width="208.8" height="208.8" rx="37.6" fill="#FF8FA2" transform="rotate(14.0 812.0 212.0)"/>
+  <rect x="495.0" y="211.0" width="70.0" height="70.0" rx="12.6" fill="#FF8FA2" transform="rotate(-22.0 530.0 246.0)"/>
+  <rect x="775.0" y="489.0" width="54.0" height="54.0" rx="9.7" fill="#FF8FA2" transform="rotate(28.0 802.0 516.0)"/>
+</svg>

@@ -145,6 +145,7 @@ final class GameViewController: UIViewController {
     private func dismissGameOver() {
         guard let host = gameOverHost else { return }
         gameOverHost = nil
+        host.view.isUserInteractionEnabled = false   // don't swallow taps while fading out
         UIView.animate(withDuration: 0.15, animations: { host.view.alpha = 0 }) { _ in
             host.willMove(toParent: nil)
             host.view.removeFromSuperview()
