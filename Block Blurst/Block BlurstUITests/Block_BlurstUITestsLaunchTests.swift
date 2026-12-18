@@ -1,13 +1,13 @@
 //
-//  Block_Blast_UnbloatedUITestsLaunchTests.swift
-//  Block Blast UnbloatedUITests
+//  Block_BlurstUITestsLaunchTests.swift
+//  Block BlurstUITests
 //
 //  Created by Larus Mikael Johannsson on 12/17/26.
 //
 
 import XCTest
 
-final class Block_Blast_UnbloatedUITestsLaunchTests: XCTestCase {
+final class Block_BlurstUITestsLaunchTests: XCTestCase {
 
     override class var runsForEachTargetApplicationUIConfiguration: Bool {
         true

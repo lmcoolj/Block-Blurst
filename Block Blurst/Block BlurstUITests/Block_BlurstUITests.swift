@@ -1,13 +1,13 @@
 //
-//  Block_Blast_UnbloatedUITests.swift
-//  Block Blast UnbloatedUITests
+//  Block_BlurstUITests.swift
+//  Block BlurstUITests
 //
 //  Created by Larus Mikael Johannsson on 12/17/26.
 //
 
 import XCTest
 
-final class Block_Blast_UnbloatedUITests: XCTestCase {
+final class Block_BlurstUITests: XCTestCase {
 
     override func setUpWithError() throws {
         // Put setup code here. This method is called before the invocation of each test method in the class.

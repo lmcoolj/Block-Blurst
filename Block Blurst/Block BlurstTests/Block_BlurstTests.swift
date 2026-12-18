@@ -1,14 +1,14 @@
 //
-//  Block_Blast_UnbloatedTests.swift
-//  Block Blast UnbloatedTests
+//  Block_BlurstTests.swift
+//  Block BlurstTests
 //
 //  Created by Larus Mikael Johannsson on 12/17/26.
 //
 
 import Testing
-@testable import Block_Blast_Unbloated
+@testable import Block_Blurst
 
-struct Block_Blast_UnbloatedTests {
+struct Block_BlurstTests {
 
     @Test func example() async throws {
         // Write your test here and use APIs like `#expect(...)` to check expected conditions.

@@ -1,6 +1,6 @@
 //
 //  SceneDelegate.swift
-//  Block Blast Unbloated
+//  Block Blurst
 //
 //  Created by Larus Mikael Johannsson on 12/17/26.
 //
