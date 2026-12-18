@@ -2,87 +2,394 @@
 //  GameScene.swift
 //  Block Blurst
 //
-//  Created by Larus Mikael Johannsson on 12/17/26.
+//  Draws the board, the tray and the score, and turns touches into moves.
+//  All rules live in `Game` (Core); this scene only renders its state and
+//  animates what each `MoveResult` says happened.
 //
 
 import SpriteKit
-import GameplayKit
+import os
 
-class GameScene: SKScene {
-    
-    private var label : SKLabelNode?
-    private var spinnyNode : SKShapeNode?
-    
+final class GameScene: SKScene {
+    // MARK: Outputs
+
+    /// Called after every state change (a move, a new game). Used for autosave.
+    var onGameChanged: ((Game) -> Void)?
+    /// Called once the final move's animations have played.
+    var onGameOver: ((Game) -> Void)?
+
+    // MARK: State
+
+    private(set) var game: Game
+    var bestScore: Int = 0 { didSet { updateHUD() } }
+    var safeInsets: UIEdgeInsets = .zero { didSet { if safeInsets != oldValue { layoutScene() } } }
+
+    private var theme: Theme { Theme.current }
+    private var metrics = BlockMetrics(cell: 40, scale: 2)
+    private var gridOrigin: CGPoint = .zero      // top-left corner of cell (0,0)
+    private var boardRect: CGRect = .zero
+    private var trayCenterY: CGFloat = 0
+    private var trayScale: CGFloat = 0.5
+
+    private let boardLayer = SKNode()
+    private let blockLayer = SKNode()
+    private let ghostLayer = SKNode()
+    private let trayLayer = SKNode()
+    private let hudLayer = SKNode()
+    private let effectLayer = SKNode()
+
+    private var blockNodes: [Int: SKSpriteNode] = [:]
+    private var trayNodes: [PieceNode?] = Array(repeating: nil, count: Game.traySize)
+    private let scoreLabel = SKLabelNode()
+    private let bestLabel = SKLabelNode()
+
+    private struct Drag {
+        let node: PieceNode
+        let touch: UITouch
+        var origin: Cell?
+    }
+    private var drag: Drag?
+    /// Blocks currently tinted because the dragged piece would clear their line.
+    private var previewTinted: [Int] = []
+
+    #if DEBUG
+    private let perfLog = Logger(subsystem: "BlockBlurst", category: "perf")
+    #endif
+
+    // MARK: Setup
+
+    init(size: CGSize, game: Game) {
+        self.game = game
+        super.init(size: size)
+        scaleMode = .resizeFill
+        anchorPoint = .zero
+        for (layer, z) in [(boardLayer, 0), (blockLayer, 2), (ghostLayer, 3), (trayLayer, 5),
+                           (hudLayer, 5), (effectLayer, 8)] as [(SKNode, CGFloat)] {
+            layer.zPosition = z
+            addChild(layer)
+        }
+        hudLayer.addChild(scoreLabel)
+        hudLayer.addChild(bestLabel)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
     override func didMove(to view: SKView) {
-        
-        // Get label node from scene and store it for use later
-        self.label = self.childNode(withName: "//helloLabel") as? SKLabelNode
-        if let label = self.label {
-            label.alpha = 0.0
-            label.run(SKAction.fadeIn(withDuration: 2.0))
-        }
-        
-        // Create shape node to use during mouse interaction
-        let w = (self.size.width + self.size.height) * 0.05
-        self.spinnyNode = SKShapeNode.init(rectOf: CGSize.init(width: w, height: w), cornerRadius: w * 0.3)
-        
-        if let spinnyNode = self.spinnyNode {
-            spinnyNode.lineWidth = 2.5
-            
-            spinnyNode.run(SKAction.repeatForever(SKAction.rotate(byAngle: CGFloat(Double.pi), duration: 1)))
-            spinnyNode.run(SKAction.sequence([SKAction.wait(forDuration: 0.5),
-                                              SKAction.fadeOut(withDuration: 0.5),
-                                              SKAction.removeFromParent()]))
+        view.isMultipleTouchEnabled = false
+        layoutScene()
+    }
+
+    override func didChangeSize(_ oldSize: CGSize) {
+        super.didChangeSize(oldSize)
+        layoutScene()
+    }
+
+    /// Redraws everything with `Theme.current` (after a light/dark change).
+    func themeDidChange() {
+        cancelDrag(animated: false)
+        layoutScene()
+    }
+
+    /// Replaces the current game (restart or resume) and redraws everything.
+    func show(_ newGame: Game) {
+        cancelDrag(animated: false)
+        game = newGame
+        layoutScene()
+        onGameChanged?(game)
+    }
+
+    // MARK: Layout
+
+    private func layoutScene() {
+        guard size.width > 0, size.height > 0 else { return }
+        backgroundColor = theme.background
+
+        let scale = view?.contentScaleFactor ?? 2
+        let sideMargin: CGFloat = 14
+        let top = size.height - safeInsets.top
+        let bottom = safeInsets.bottom
+        let hudHeight: CGFloat = 96
+        let available = top - bottom - hudHeight
+
+        // The tray needs roughly 40% of the board's height below it.
+        let boardSide = min(size.width - sideMargin * 2, available / 1.42).rounded(.down)
+        let padding = (boardSide * 0.025).rounded()
+        let cell = ((boardSide - padding * 2) / CGFloat(Board.size)).rounded(.down)
+        let gridSide = cell * CGFloat(Board.size)
+        let side = gridSide + padding * 2
+        metrics = BlockMetrics(cell: cell, scale: scale)
+
+        let trayHeight = side * 0.42
+        let spare = max(0, available - side - trayHeight)
+        let boardTop = top - hudHeight - spare * 0.3
+        boardRect = CGRect(x: (size.width - side) / 2, y: boardTop - side, width: side, height: side)
+        gridOrigin = CGPoint(x: boardRect.minX + padding, y: boardRect.maxY - padding)
+        trayCenterY = (boardRect.minY + bottom) / 2
+        trayScale = min(0.62, (size.width / 3 * 0.84) / (5 * cell))
+
+        // HUD
+        scoreLabel.position = CGPoint(x: size.width / 2, y: top - 64)
+        bestLabel.position = CGPoint(x: size.width / 2, y: top - 22)
+        scoreLabel.verticalAlignmentMode = .center
+        bestLabel.verticalAlignmentMode = .center
+        updateHUD()
+
+        rebuildBoard()
+        rebuildTray(animated: false)
+    }
+
+    private func cellCenter(_ cell: Cell) -> CGPoint {
+        CGPoint(x: gridOrigin.x + (CGFloat(cell.col) + 0.5) * metrics.cell,
+                y: gridOrigin.y - (CGFloat(cell.row) + 0.5) * metrics.cell)
+    }
+
+    private func traySlotCenter(_ slot: Int) -> CGPoint {
+        CGPoint(x: size.width * (CGFloat(slot) + 0.5) / CGFloat(Game.traySize), y: trayCenterY)
+    }
+
+    private func rebuildBoard() {
+        boardLayer.removeAllChildren()
+        blockLayer.removeAllChildren()
+        ghostLayer.removeAllChildren()
+        blockNodes.removeAll()
+        previewTinted.removeAll()
+
+        let background = SKShapeNode(rect: boardRect, cornerRadius: metrics.cell * 0.3)
+        background.fillColor = theme.boardBackground
+        background.strokeColor = .clear
+        boardLayer.addChild(background)
+
+        for index in 0..<Board.cellCount {
+            let cell = Cell(index: index)
+            let empty = makeBlock(color: theme.emptyCell, metrics: metrics)
+            empty.position = cellCenter(cell)
+            empty.zPosition = 1
+            boardLayer.addChild(empty)
+            if let colorIndex = game.board.colorIndex(at: cell) {
+                addBlock(at: cell, colorIndex: colorIndex)
+            }
         }
     }
-    
-    
-    func touchDown(atPoint pos : CGPoint) {
-        if let n = self.spinnyNode?.copy() as! SKShapeNode? {
-            n.position = pos
-            n.strokeColor = SKColor.green
-            self.addChild(n)
+
+    @discardableResult
+    private func addBlock(at cell: Cell, colorIndex: Int) -> SKSpriteNode {
+        let block = makeBlock(color: theme.color(forGroup: colorIndex), metrics: metrics)
+        block.position = cellCenter(cell)
+        blockLayer.addChild(block)
+        blockNodes[cell.index] = block
+        return block
+    }
+
+    private func rebuildTray(animated: Bool) {
+        trayLayer.removeAllChildren()
+        for slot in 0..<Game.traySize {
+            trayNodes[slot] = nil
+            guard let shape = game.shape(inSlot: slot) else { continue }
+            let node = PieceNode(shape: shape, slot: slot,
+                                 color: theme.color(forGroup: shape.colorIndex), metrics: metrics)
+            node.position = traySlotCenter(slot)
+            trayLayer.addChild(node)
+            trayNodes[slot] = node
+            if animated {
+                node.setScale(0)
+                node.run(.sequence([.wait(forDuration: 0.05 * Double(slot)),
+                                    .scale(to: trayScale, duration: 0.16)]))
+            } else {
+                node.setScale(trayScale)
+            }
+        }
+        updateTrayDimming()
+    }
+
+    /// Pieces that cannot fit anywhere right now are drawn faded.
+    private func updateTrayDimming() {
+        for node in trayNodes.compactMap({ $0 }) {
+            node.dimmed = !game.board.fitsAnywhere(node.shape)
         }
     }
-    
-    func touchMoved(toPoint pos : CGPoint) {
-        if let n = self.spinnyNode?.copy() as! SKShapeNode? {
-            n.position = pos
-            n.strokeColor = SKColor.blue
-            self.addChild(n)
-        }
+
+    private func updateHUD() {
+        scoreLabel.attributedText = NSAttributedString(string: "\(game.score)", attributes: [
+            .font: UIFont.monospacedDigitSystemFont(ofSize: 44, weight: .bold),
+            .foregroundColor: theme.primaryText,
+        ])
+        bestLabel.attributedText = NSAttributedString(string: "BEST  \(max(bestScore, game.score))", attributes: [
+            .font: UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .semibold),
+            .foregroundColor: theme.secondaryText,
+            .kern: 1.2,
+        ])
     }
-    
-    func touchUp(atPoint pos : CGPoint) {
-        if let n = self.spinnyNode?.copy() as! SKShapeNode? {
-            n.position = pos
-            n.strokeColor = SKColor.red
-            self.addChild(n)
-        }
-    }
-    
+
+    // MARK: Touch handling
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if let label = self.label {
-            label.run(SKAction.init(named: "Pulse")!, withKey: "fadeInOut")
-        }
-        
-        for t in touches { self.touchDown(atPoint: t.location(in: self)) }
+        guard drag == nil, !game.isOver, let touch = touches.first else { return }
+        let point = touch.location(in: self)
+        guard point.y < boardRect.minY else { return }   // only the tray area picks up pieces
+        let slot = min(Game.traySize - 1, max(0, Int(point.x / (size.width / CGFloat(Game.traySize)))))
+        guard let node = trayNodes[slot] else { return }
+
+        node.removeAllActions()
+        node.alpha = 1
+        node.zPosition = 10
+        drag = Drag(node: node, touch: touch, origin: nil)
+        node.run(.scale(to: 1, duration: 0.08))
+        updateDrag(to: point)
     }
-    
+
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for t in touches { self.touchMoved(toPoint: t.location(in: self)) }
+        guard let drag, touches.contains(drag.touch) else { return }
+        updateDrag(to: drag.touch.location(in: self))
     }
-    
+
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for t in touches { self.touchUp(atPoint: t.location(in: self)) }
+        guard let drag, touches.contains(drag.touch) else { return }
+        updateDrag(to: drag.touch.location(in: self))
+        if let origin = self.drag?.origin {
+            commit(slot: drag.node.slot, at: origin)
+        } else {
+            cancelDrag(animated: true)
+        }
     }
-    
+
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for t in touches { self.touchUp(atPoint: t.location(in: self)) }
+        guard let drag, touches.contains(drag.touch) else { return }
+        cancelDrag(animated: true)
     }
-    
-    
-    override func update(_ currentTime: TimeInterval) {
-        // Called before each frame is rendered
+
+    /// The piece floats above the finger so it is never hidden under it.
+    private func liftedPosition(for finger: CGPoint, shape: Shape) -> CGPoint {
+        CGPoint(x: finger.x, y: finger.y + CGFloat(shape.height) * metrics.cell / 2 + metrics.cell * 1.1)
     }
+
+    private func updateDrag(to finger: CGPoint) {
+        guard var current = drag else { return }
+        let node = current.node
+        let position = liftedPosition(for: finger, shape: node.shape)
+        node.position = position
+
+        // Snap: the board cell under the center of the piece's top-left cell.
+        let corner = position + PieceNode.offset(of: Cell(row: 0, col: 0), in: node.shape, cell: metrics.cell)
+        let col = Int(((corner.x - gridOrigin.x) / metrics.cell).rounded(.down))
+        let row = Int(((gridOrigin.y - corner.y) / metrics.cell).rounded(.down))
+        let origin = Cell(row: row, col: col)
+        let valid = game.canPlace(slot: node.slot, at: origin) ? origin : nil
+
+        if valid != current.origin {
+            current.origin = valid
+            drag = current
+            showPreview(for: node.shape, at: valid)
+        }
+    }
+
+    private func cancelDrag(animated: Bool) {
+        guard let drag else { return }
+        self.drag = nil
+        showPreview(for: drag.node.shape, at: nil)
+        let node = drag.node
+        node.removeAllActions()
+        let home = traySlotCenter(node.slot)
+        if animated {
+            node.run(.group([.move(to: home, duration: 0.16), .scale(to: trayScale, duration: 0.16)])) {
+                node.zPosition = 0
+            }
+        } else {
+            node.position = home
+            node.setScale(trayScale)
+            node.zPosition = 0
+        }
+    }
+
+    // MARK: Preview
+
+    private func showPreview(for shape: Shape, at origin: Cell?) {
+        ghostLayer.removeAllChildren()
+        for index in previewTinted {
+            if let block = blockNodes[index], let colorIndex = game.board.colorIndex(at: Cell(index: index)) {
+                block.color = theme.color(forGroup: colorIndex)
+            }
+        }
+        previewTinted.removeAll()
+        guard let origin, let pieceMask = shape.mask(at: origin) else { return }
+
+        let color = theme.color(forGroup: shape.colorIndex)
+        for cell in shape.cells {
+            let ghost = makeBlock(color: color, metrics: metrics)
+            ghost.alpha = 0.4
+            ghost.position = cellCenter(Cell(row: origin.row + cell.row, col: origin.col + cell.col))
+            ghostLayer.addChild(ghost)
+        }
+
+        // Lines this move would complete: tint their blocks with the piece's color.
+        let lines = Bitboard.fullLinesMask(game.board.mask | pieceMask)
+        guard lines != 0 else { return }
+        for index in 0..<Board.cellCount where lines & Bitboard.bit(index) != 0 {
+            if let block = blockNodes[index] {
+                block.color = color
+                previewTinted.append(index)
+            } else {
+                ghostLayer.children.first { $0.position == cellCenter(Cell(index: index)) }?.alpha = 0.75
+            }
+        }
+    }
+
+    // MARK: Moves
+
+    private func commit(slot: Int, at origin: Cell) {
+        guard let dragged = drag else { return }
+        drag = nil
+        showPreview(for: dragged.node.shape, at: nil)
+
+        let started = CACurrentMediaTime()
+        guard let result = game.place(slot: slot, at: origin) else {
+            drag = dragged
+            cancelDrag(animated: true)
+            return
+        }
+        #if DEBUG
+        let ms = (CACurrentMediaTime() - started) * 1000
+        perfLog.notice("move took \(ms, format: .fixed(precision: 3)) ms (new tray: \(result.dealtNewTray))")
+        #endif
+
+        dragged.node.removeFromParent()
+        trayNodes[slot] = nil
+
+        // Placed blocks settle in.
+        for cell in result.change.placedCells {
+            let block = addBlock(at: cell, colorIndex: result.shape.colorIndex)
+            block.setScale(1.12)
+            block.run(.scale(to: 1, duration: 0.1))
+        }
+
+        // Cleared blocks pop and fade.
+        for cleared in result.change.clearedCells {
+            guard let block = blockNodes.removeValue(forKey: cleared.cell.index) else { continue }
+            block.removeAllActions()
+            block.zPosition = 1
+            block.run(.sequence([
+                .wait(forDuration: 0.06),
+                .group([.scale(to: 1.25, duration: 0.18), .fadeOut(withDuration: 0.18)]),
+                .removeFromParent(),
+            ]))
+        }
+
+        updateHUD()
+        if result.dealtNewTray {
+            rebuildTray(animated: true)
+        } else {
+            updateTrayDimming()
+        }
+        onGameChanged?(game)
+
+        if result.isGameOver {
+            run(.wait(forDuration: 0.6)) { [weak self] in
+                guard let self else { return }
+                self.onGameOver?(self.game)
+            }
+        }
+    }
+}
+
+private func + (lhs: CGPoint, rhs: CGPoint) -> CGPoint {
+    CGPoint(x: lhs.x + rhs.x, y: lhs.y + rhs.y)
 }
