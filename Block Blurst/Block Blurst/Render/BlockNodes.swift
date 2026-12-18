@@ -39,12 +39,48 @@ struct BlockMetrics {
     var block: CGFloat { (cell * 0.9).rounded() }
 }
 
-func makeBlock(color: UIColor, metrics: BlockMetrics) -> SKSpriteNode {
-    let sprite = SKSpriteNode(texture: BlockTexture.texture(side: metrics.block, scale: metrics.scale),
-                              size: CGSize(width: metrics.block, height: metrics.block))
+/// A block sprite. Pieces use the current `BlockSkin`; pass `skinned: false` for plain
+/// tinted squares (the empty board cells).
+func makeBlock(color: UIColor, metrics: BlockMetrics, skinned: Bool = true) -> SKSpriteNode {
+    let size = CGSize(width: metrics.block, height: metrics.block)
+    let skin = skinned ? BlockSkin.current : .classic
+    guard skin != .classic else {
+        let sprite = SKSpriteNode(texture: BlockTexture.texture(side: metrics.block, scale: metrics.scale), size: size)
+        sprite.color = color
+        sprite.colorBlendFactor = 1
+        return sprite
+    }
+
+    let variant = Int.random(in: 0..<BlockSkin.variants)
+    let sprite = SKSpriteNode(texture: skin.texture(side: metrics.block, scale: metrics.scale, variant: variant),
+                              size: size)
     sprite.color = color
-    sprite.colorBlendFactor = 1
+    sprite.colorBlendFactor = 0          // the skin's own colors; tints are applied lightly on top
+    sprite.name = BlockSkin.skinnedNodeName
+    if let glowTexture = skin.glowTexture(side: metrics.block, scale: metrics.scale, variant: variant) {
+        // A glowing layer that breathes in and out, each block on its own rhythm.
+        let glow = SKSpriteNode(texture: glowTexture, size: size)
+        glow.blendMode = .add
+        glow.alpha = 0.6
+        let duration = Double.random(in: 0.7...1.3)
+        let breathe = SKAction.sequence([.fadeAlpha(to: 1, duration: duration), .fadeAlpha(to: 0.35, duration: duration)])
+        breathe.timingMode = .easeInEaseOut
+        glow.run(.sequence([.wait(forDuration: Double.random(in: 0...duration)), .repeatForever(breathe)]))
+        sprite.addChild(glow)
+    }
     return sprite
+}
+
+/// Tints a piece block toward `tint` by `amount` (0 = its normal look). Plain blocks blend
+/// their color; skinned blocks keep their artwork and take only a partial wash.
+func applyTint(_ block: SKSpriteNode, base: UIColor, tint: UIColor?, amount: CGFloat) {
+    if block.name == BlockSkin.skinnedNodeName {
+        block.color = tint ?? base
+        block.colorBlendFactor = tint == nil ? 0 : min(1, amount) * 0.6
+    } else {
+        block.color = tint.map { base.mixed(with: $0, amount: amount) } ?? base
+        block.colorBlendFactor = 1
+    }
 }
 
 /// A whole piece drawn around its own center, at board-cell size (scale it for the tray).

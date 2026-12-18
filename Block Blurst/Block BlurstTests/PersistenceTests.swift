@@ -94,8 +94,8 @@ struct AppSettingsTests {
         #expect(s.startMode == .empty)
         #expect(s.hapticsEnabled)
         #expect(s.bestScore == 0)
-        #expect(s.dragSensitivity == 0)
-        #expect(s.dragMultiplier == 1)
+        #expect(s.dragSensitivity == AppSettings.defaultDragSensitivity)
+        #expect(s.dragMultiplier == 1.25)
     }
 
     @Test func dragSensitivityPersistsAndStaysInRange() {

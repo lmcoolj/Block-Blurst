@@ -48,6 +48,7 @@ final class AppSettings {
     }
 
     /// Drag sensitivity step, 0 (pieces follow the finger 1:1) to `maxDragSensitivity`.
+    /// Defaults to 1.25× until the player picks something else.
     var dragSensitivity: Int {
         didSet {
             let clamped = min(max(dragSensitivity, 0), Self.maxDragSensitivity)
@@ -57,6 +58,8 @@ final class AppSettings {
     }
 
     static let maxDragSensitivity = 4
+    /// 1.25×: a little help reaching across the board, still close to the finger.
+    static let defaultDragSensitivity = 1
 
     /// How far a piece moves per point of finger movement: 1× up to 2× in steps of 0.25.
     var dragMultiplier: Double { 1 + Double(dragSensitivity) * 0.25 }
@@ -70,7 +73,8 @@ final class AppSettings {
         startMode = defaults.string(forKey: Key.startMode).flatMap(StartMode.init(rawValue:)) ?? .empty
         hapticsEnabled = defaults.object(forKey: Key.haptics) as? Bool ?? true
         bestScore = max(0, defaults.integer(forKey: Key.bestScore))
-        dragSensitivity = min(max(defaults.integer(forKey: Key.dragSensitivity), 0), Self.maxDragSensitivity)
+        dragSensitivity = min(max(defaults.object(forKey: Key.dragSensitivity) as? Int ?? Self.defaultDragSensitivity, 0),
+                              Self.maxDragSensitivity)
         boardLayout = defaults.string(forKey: Key.boardLayout).flatMap(BoardLayout.init(rawValue:)) ?? .automatic
         Haptics.isEnabled = hapticsEnabled
     }

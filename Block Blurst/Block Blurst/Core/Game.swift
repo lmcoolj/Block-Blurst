@@ -13,12 +13,16 @@ nonisolated enum Scoring {
     /// 10 points for every block placed.
     static func placementPoints(cellCount: Int) -> Int { 10 * cellCount }
 
-    /// Lines cleared together score 100, 300, 600, 1,000, … (100 × the n-th triangular
-    /// number), so clearing several lines at once is worth more than one at a time.
-    static func clearPoints(lines: Int) -> Int { 100 * lines * (lines + 1) / 2 }
+    /// Lines cleared together (a combo) score 100 × n²: 100, 400, 900, 1,600, 2,500, 3,600.
+    /// Each extra line in the same move is worth more than the one before.
+    static func clearPoints(lines: Int) -> Int { 100 * lines * lines }
 
     /// One-off bonus when a move leaves the whole board empty.
     static let boardClearBonus = 1_000
+
+    /// One-off bonus for the biggest combo the pieces allow (`PieceCatalog.maxLinesInOneMove`):
+    /// a BLOCK BLURST.
+    static let blurstBonus = 5_000
 }
 
 nonisolated struct TraySlot: Hashable, Codable, Sendable {
@@ -50,6 +54,21 @@ nonisolated struct GameStats: Codable, Hashable, Sendable {
     var traysDealt = 0
     var fallbackTrays = 0
     var unplaceableTrays = 0
+    /// Times this game the whole board was emptied. Picks the block skin.
+    var cleanBoards = 0
+
+    init() {}
+
+    // Saves from before `cleanBoards` existed still load.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        piecesPlaced = try c.decode(Int.self, forKey: .piecesPlaced)
+        linesCleared = try c.decode(Int.self, forKey: .linesCleared)
+        traysDealt = try c.decode(Int.self, forKey: .traysDealt)
+        fallbackTrays = try c.decode(Int.self, forKey: .fallbackTrays)
+        unplaceableTrays = try c.decode(Int.self, forKey: .unplaceableTrays)
+        cleanBoards = try c.decodeIfPresent(Int.self, forKey: .cleanBoards) ?? 0
+    }
 }
 
 nonisolated struct MoveResult: Sendable {
@@ -60,11 +79,14 @@ nonisolated struct MoveResult: Sendable {
     let clearPoints: Int
     /// `Scoring.boardClearBonus` if this move emptied the board, else 0.
     let boardClearPoints: Int
+    /// `Scoring.blurstBonus` if this move cleared the most lines possible, else 0.
+    let blurstPoints: Int
     let dealtNewTray: Bool
     let isGameOver: Bool
 
-    var points: Int { placementPoints + clearPoints + boardClearPoints }
+    var points: Int { placementPoints + clearPoints + boardClearPoints + blurstPoints }
     var clearedBoard: Bool { boardClearPoints > 0 }
+    var isBlurst: Bool { blurstPoints > 0 }
 }
 
 nonisolated struct Game: Codable, Sendable {
@@ -131,9 +153,11 @@ nonisolated struct Game: Codable, Sendable {
         let placementPoints = Scoring.placementPoints(cellCount: shape.cellCount)
         let clearPoints = Scoring.clearPoints(lines: change.linesCleared)
         let boardClearPoints = change.linesCleared > 0 && board.isEmpty ? Scoring.boardClearBonus : 0
-        score += placementPoints + clearPoints + boardClearPoints
+        let blurstPoints = change.linesCleared >= PieceCatalog.maxLinesInOneMove ? Scoring.blurstBonus : 0
+        score += placementPoints + clearPoints + boardClearPoints + blurstPoints
         stats.piecesPlaced += 1
         stats.linesCleared += change.linesCleared
+        if boardClearPoints > 0 { stats.cleanBoards += 1 }
 
         var dealt = false
         if tray.allSatisfy({ $0 == nil }) {
@@ -144,7 +168,8 @@ nonisolated struct Game: Codable, Sendable {
 
         return MoveResult(slot: slot, shape: shape, change: change,
                           placementPoints: placementPoints, clearPoints: clearPoints,
-                          boardClearPoints: boardClearPoints, dealtNewTray: dealt, isGameOver: isOver)
+                          boardClearPoints: boardClearPoints, blurstPoints: blurstPoints,
+                          dealtNewTray: dealt, isGameOver: isOver)
     }
 
     private mutating func dealTray() {

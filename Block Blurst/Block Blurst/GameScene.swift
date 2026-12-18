@@ -72,6 +72,11 @@ final class GameScene: SKScene {
     private var rainbowRequested = false
     private static let rainbowDuration: TimeInterval = 3
 
+    /// The block skin on screen. It catches up with the game's clean-board count after the
+    /// rainbow, so the new skin is revealed rather than swapped mid-celebration.
+    private var shownSkin: BlockSkin = .classic
+    private var skinRevealPending = false
+
     #if DEBUG
     private let perfLog = Logger(subsystem: "BlockBlurst", category: "perf")
     #endif
@@ -81,6 +86,10 @@ final class GameScene: SKScene {
     init(size: CGSize, game: Game) {
         self.game = game
         super.init(size: size)
+        shownSkin = BlockSkin(cleanBoards: game.stats.cleanBoards)
+        #if DEBUG
+        if let skin = DebugScenario.skinOverride { shownSkin = skin }
+        #endif
         scaleMode = .resizeFill
         anchorPoint = .zero
         for (layer, z) in [(boardLayer, 0), (blockLayer, 2), (ghostLayer, 3), (trayLayer, 5),
@@ -108,6 +117,10 @@ final class GameScene: SKScene {
     // MARK: Rainbow
 
     override func update(_ currentTime: TimeInterval) {
+        if skinRevealPending, drag == nil {
+            skinRevealPending = false
+            revealSkinIfChanged()
+        }
         if rainbowRequested {
             rainbowRequested = false
             rainbowStart = currentTime
@@ -118,6 +131,7 @@ final class GameScene: SKScene {
         guard elapsed < duration else {
             rainbowStart = nil
             restoreThemeColors()
+            skinRevealPending = true
             return
         }
         // Ease in over 0.3 s, hold, ease out over the last 0.6 s.
@@ -139,14 +153,14 @@ final class GameScene: SKScene {
         for (index, block) in blockNodes {
             let base = game.board.colorIndex(at: Cell(index: index)).map(theme.color(forGroup:)) ?? block.color
             let rainbow = UIColor(hue: hue(diagonal(index)), saturation: 0.75, brightness: 1, alpha: 1)
-            block.color = base.mixed(with: rainbow, amount: strength)
+            applyTint(block, base: base, tint: rainbow, amount: strength)
         }
         for node in trayNodes.compactMap({ $0 }) {
             let base = theme.color(forGroup: node.shape.colorIndex)
             for (i, block) in node.blocks.enumerated() {
                 let rainbow = UIColor(hue: hue(Double(node.slot) * 0.33 + Double(i) * 0.06),
                                       saturation: 0.75, brightness: 1, alpha: 1)
-                block.color = base.mixed(with: rainbow, amount: strength)
+                applyTint(block, base: base, tint: rainbow, amount: strength)
             }
         }
         boardBackgroundNode?.fillColor = theme.boardBackground.mixed(
@@ -163,10 +177,12 @@ final class GameScene: SKScene {
     private func restoreThemeColors() {
         for node in emptyCellNodes { node.color = theme.emptyCell }
         for (index, block) in blockNodes {
-            if let group = game.board.colorIndex(at: Cell(index: index)) { block.color = theme.color(forGroup: group) }
+            if let group = game.board.colorIndex(at: Cell(index: index)) {
+                applyTint(block, base: theme.color(forGroup: group), tint: nil, amount: 0)
+            }
         }
         for node in trayNodes.compactMap({ $0 }) {
-            for block in node.blocks { block.color = theme.color(forGroup: node.shape.colorIndex) }
+            for block in node.blocks { applyTint(block, base: theme.color(forGroup: node.shape.colorIndex), tint: nil, amount: 0) }
         }
         boardBackgroundNode?.fillColor = theme.boardBackground
         backgroundColor = theme.background
@@ -183,7 +199,9 @@ final class GameScene: SKScene {
     func show(_ newGame: Game) {
         cancelDrag(animated: false)
         rainbowStart = nil
+        skinRevealPending = false
         game = newGame
+        shownSkin = BlockSkin(cleanBoards: newGame.stats.cleanBoards)
         layoutScene()
         onGameChanged?(game)
     }
@@ -193,6 +211,7 @@ final class GameScene: SKScene {
     private func layoutScene() {
         guard size.width > 0, size.height > 0 else { return }
         backgroundColor = theme.background
+        BlockSkin.current = shownSkin
         let scale = view?.contentScaleFactor ?? 2
 
         /// Board side → (cell, padding, side), snapped to whole points.
@@ -314,7 +333,7 @@ final class GameScene: SKScene {
 
         for index in 0..<Board.cellCount {
             let cell = Cell(index: index)
-            let empty = makeBlock(color: theme.emptyCell, metrics: metrics)
+            let empty = makeBlock(color: theme.emptyCell, metrics: metrics, skinned: false)
             emptyCellNodes.append(empty)
             empty.position = cellCenter(cell)
             empty.zPosition = 1
@@ -386,6 +405,7 @@ final class GameScene: SKScene {
         node.zPosition = 10
         drag = Drag(node: node, touch: touch, start: point, origin: nil)
         haptics.prepare()
+        haptics.pickedUp()
         node.run(.scale(to: 1, duration: 0.08))
         updateDrag(to: point)
     }
@@ -436,6 +456,10 @@ final class GameScene: SKScene {
             current.origin = valid
             drag = current
             showPreview(for: node.shape, at: valid)
+            if let valid {
+                let lines = linesCompleted(by: node.shape, at: valid)
+                if lines > 0 { haptics.wouldClear(lines: lines) } else { haptics.snapped() }
+            }
         }
     }
 
@@ -447,6 +471,7 @@ final class GameScene: SKScene {
         node.removeAllActions()
         let home = traySlotCenter(node.slot)
         if animated {
+            haptics.returned()
             node.run(.group([.move(to: home, duration: 0.16), .scale(to: trayScale, duration: 0.16)])) {
                 node.zPosition = 0
             }
@@ -463,7 +488,7 @@ final class GameScene: SKScene {
         ghostLayer.removeAllChildren()
         for index in previewTinted {
             if let block = blockNodes[index], let colorIndex = game.board.colorIndex(at: Cell(index: index)) {
-                block.color = theme.color(forGroup: colorIndex)
+                applyTint(block, base: theme.color(forGroup: colorIndex), tint: nil, amount: 0)
             }
         }
         previewTinted.removeAll()
@@ -482,7 +507,7 @@ final class GameScene: SKScene {
         guard lines != 0 else { return }
         for index in 0..<Board.cellCount where lines & Bitboard.bit(index) != 0 {
             if let block = blockNodes[index] {
-                block.color = color
+                applyTint(block, base: block.color, tint: color, amount: 1)
                 previewTinted.append(index)
             } else {
                 ghostLayer.children.first { $0.position == cellCenter(Cell(index: index)) }?.alpha = 0.75
@@ -541,15 +566,21 @@ final class GameScene: SKScene {
                 .group([swell, .fadeOut(withDuration: 0.15)]),
                 .removeFromParent(),
             ]))
-            burstShards(at: center, color: theme.color(forGroup: cleared.colorIndex), delay: delay)
+            burstShards(at: center, color: BlockSkin.current.accentColor ?? theme.color(forGroup: cleared.colorIndex),
+                        delay: delay)
         }
 
         let lines = result.change.linesCleared
         if lines > 0 {
-            haptics.cleared(lines: lines)
             floatPoints(result.clearPoints, lines: lines, at: pieceCenter)
+            if result.isBlurst {
+                celebrateBlurst(result.blurstPoints)
+            } else {
+                haptics.cleared(lines: lines)
+            }
             if result.clearedBoard {
-                celebrateBoardClear(result.boardClearPoints)
+                // After a BLOCK BLURST, let the gold settle before the clean-board callout.
+                celebrateBoardClear(result.boardClearPoints, delay: result.isBlurst ? 2.1 : 0.3)
                 rainbowRequested = true
             }
         } else {
@@ -635,7 +666,7 @@ extension GameScene {
     }
 
     /// The whole board is empty: a bigger callout in the accent color.
-    fileprivate func celebrateBoardClear(_ bonus: Int) {
+    fileprivate func celebrateBoardClear(_ bonus: Int, delay: TimeInterval = 0.3) {
         let label = SKLabelNode()
         label.attributedText = NSAttributedString(string: "Clean board  +\(bonus.formatted())", attributes: [
             .font: UIFont.systemFont(ofSize: 30, weight: .heavy),
@@ -649,14 +680,14 @@ extension GameScene {
         let pop = SKAction.scale(to: 1.1, duration: 0.18)
         pop.timingMode = .easeOut
         label.run(.sequence([
-            .wait(forDuration: 0.3),
+            .wait(forDuration: delay),
             .group([.fadeIn(withDuration: 0.12), pop]),
             .scale(to: 1, duration: 0.12),
             .wait(forDuration: 0.7),
             .group([.fadeOut(withDuration: 0.3), .moveBy(x: 0, y: metrics.cell * 0.5, duration: 0.3)]),
             .removeFromParent(),
         ]))
-        run(.wait(forDuration: 0.3)) { [weak self] in self?.haptics.boardCleared() }
+        run(.wait(forDuration: delay)) { [weak self] in self?.haptics.boardCleared() }
     }
 
     fileprivate func popScore() {
@@ -668,4 +699,219 @@ extension GameScene {
 
 private func + (lhs: CGPoint, rhs: CGPoint) -> CGPoint {
     CGPoint(x: lhs.x + rhs.x, y: lhs.y + rhs.y)
+}
+
+// MARK: - Combos, BLOCK BLURST and skins
+
+extension GameScene {
+    /// How many lines placing `shape` at `origin` would complete right now.
+    fileprivate func linesCompleted(by shape: Shape, at origin: Cell) -> Int {
+        guard let mask = shape.mask(at: origin) else { return 0 }
+        let filled = game.board.mask | mask
+        return Bitboard.fullRows(filled).count + Bitboard.fullCols(filled).count
+    }
+
+    /// The biggest combo possible: gold flash, rings, a shower of sparkles and the shout.
+    fileprivate func celebrateBlurst(_ bonus: Int) {
+        haptics.blurst()
+        let center = CGPoint(x: boardRect.midX, y: boardRect.midY)
+        let gold = UIColor(hex: 0xFFD23F)
+        let paleGold = UIColor(hex: 0xFFF4C2)
+        let deepGold = UIColor(hex: 0xC77800)
+
+        // The board flashes gold.
+        let flash = SKShapeNode(rect: boardRect, cornerRadius: metrics.cell * 0.3)
+        flash.fillColor = gold
+        flash.strokeColor = .clear
+        flash.alpha = 0
+        flash.zPosition = -1
+        effectLayer.addChild(flash)
+        flash.run(.sequence([.fadeAlpha(to: 0.5, duration: 0.08), .fadeOut(withDuration: 0.7), .removeFromParent()]))
+
+        // Golden rings ripple out from the middle.
+        for i in 0..<3 {
+            let ring = SKShapeNode(circleOfRadius: metrics.cell)
+            ring.strokeColor = i == 1 ? paleGold : gold
+            ring.lineWidth = 5
+            ring.glowWidth = 6
+            ring.fillColor = .clear
+            ring.position = center
+            ring.alpha = 0
+            ring.setScale(0.3)
+            effectLayer.addChild(ring)
+            let grow = SKAction.scale(to: boardRect.width / metrics.cell * 0.65, duration: 0.7)
+            grow.timingMode = .easeOut
+            ring.run(.sequence([
+                .wait(forDuration: 0.12 * Double(i)),
+                .group([.fadeIn(withDuration: 0.05), grow, .sequence([.wait(forDuration: 0.25), .fadeOut(withDuration: 0.45)])]),
+                .removeFromParent(),
+            ]))
+        }
+
+        // The shout, sized to fit the screen.
+        let text = "BLOCK BLURRRRSTT!!!"
+        let maxWidth = min(size.width - 40, boardRect.width * 0.94)
+        var fontSize: CGFloat = 60
+        let measure = { (size: CGFloat) in
+            (text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size, weight: .black)]).width
+        }
+        while fontSize > 18, measure(fontSize) > maxWidth { fontSize -= 2 }
+
+        func shoutLabel(fill: UIColor, stroke: UIColor) -> SKLabelNode {
+            let label = SKLabelNode()
+            label.attributedText = NSAttributedString(string: text, attributes: [
+                .font: UIFont.systemFont(ofSize: fontSize, weight: .black),
+                .foregroundColor: fill,
+                .strokeColor: stroke,
+                .strokeWidth: -3,
+            ])
+            label.verticalAlignmentMode = .center
+            return label
+        }
+        let shout = SKNode()
+        shout.position = CGPoint(x: size.width / 2, y: center.y + metrics.cell * 0.4)
+        shout.zPosition = 5
+        let shadow = shoutLabel(fill: deepGold, stroke: deepGold)
+        shadow.position = CGPoint(x: 0, y: -fontSize * 0.08)
+        shout.addChild(shadow)
+        shout.addChild(shoutLabel(fill: gold, stroke: UIColor(hex: 0x8A4B00)))
+
+        let bonusLabel = SKLabelNode()
+        bonusLabel.attributedText = NSAttributedString(string: "+\(bonus.formatted()) BONUS", attributes: [
+            .font: UIFont.systemFont(ofSize: max(16, fontSize * 0.45), weight: .heavy),
+            .foregroundColor: paleGold,
+            .strokeColor: deepGold,
+            .strokeWidth: -4,
+        ])
+        bonusLabel.verticalAlignmentMode = .center
+        bonusLabel.position = CGPoint(x: 0, y: -fontSize * 0.95)
+        shout.addChild(bonusLabel)
+
+        shout.setScale(0.2)
+        shout.alpha = 0
+        effectLayer.addChild(shout)
+        let slam = SKAction.scale(to: 1.18, duration: 0.2)
+        slam.timingMode = .easeOut
+        let wiggle = SKAction.sequence([
+            .rotate(toAngle: 0.05, duration: 0.06), .rotate(toAngle: -0.05, duration: 0.08),
+            .rotate(toAngle: 0.03, duration: 0.07), .rotate(toAngle: 0, duration: 0.06),
+        ])
+        let throb = SKAction.sequence([.scale(to: 1.06, duration: 0.25), .scale(to: 1, duration: 0.25)])
+        throb.timingMode = .easeInEaseOut
+        shout.run(.sequence([
+            .group([.fadeIn(withDuration: 0.1), slam]),
+            .scale(to: 1, duration: 0.12),
+            UIAccessibility.isReduceMotionEnabled ? .wait(forDuration: 0.27) : wiggle,
+            .repeat(throb, count: 3),
+            .group([.fadeOut(withDuration: 0.35), .scale(to: 1.35, duration: 0.35)]),
+            .removeFromParent(),
+        ]))
+
+        // A burst of golden sparkles, then a gentle glitter around the words.
+        effectLayer.addChild(sparkles(at: shout.position, burst: true, spread: CGVector(dx: maxWidth * 0.6, dy: fontSize)))
+        let glitter = sparkles(at: shout.position, burst: false, spread: CGVector(dx: maxWidth, dy: fontSize * 2.4))
+        effectLayer.addChild(glitter)
+        glitter.run(.sequence([.wait(forDuration: 1.9), .run { glitter.particleBirthRate = 0 },
+                               .wait(forDuration: 1.2), .removeFromParent()]))
+    }
+
+    private func sparkles(at position: CGPoint, burst: Bool, spread: CGVector) -> SKEmitterNode {
+        let e = SKEmitterNode()
+        e.particleTexture = Self.sparkleTexture
+        e.position = position
+        e.zPosition = 4
+        e.particlePositionRange = spread
+        e.emissionAngleRange = .pi * 2
+        e.particleBlendMode = .add
+        e.particleColorBlendFactor = 1
+        e.particleColorSequence = SKKeyframeSequence(
+            keyframeValues: [UIColor(hex: 0xFFF4C2), UIColor(hex: 0xFFD23F), UIColor(hex: 0xFF9F1C)],
+            times: [0, 0.45, 1])
+        e.particleRotationRange = .pi
+        e.particleRotationSpeed = 3
+        if burst {
+            e.particleBirthRate = 600
+            e.numParticlesToEmit = 170
+            e.particleLifetime = 1.0
+            e.particleLifetimeRange = 0.5
+            e.particleSpeed = 320
+            e.particleSpeedRange = 200
+            e.particleAlphaSpeed = -0.9
+            e.particleScale = 0.55
+            e.particleScaleRange = 0.35
+            e.particleScaleSpeed = -0.35
+            e.yAcceleration = -260
+            e.run(.sequence([.wait(forDuration: 2), .removeFromParent()]))
+        } else {
+            e.particleBirthRate = 45
+            e.particleLifetime = 0.9
+            e.particleLifetimeRange = 0.3
+            e.particleSpeed = 18
+            e.particleSpeedRange = 12
+            e.particleAlpha = 0
+            e.particleAlphaSequence = SKKeyframeSequence(keyframeValues: [0, 1, 0], times: [0, 0.4, 1])
+            e.particleScale = 0.35
+            e.particleScaleRange = 0.2
+        }
+        return e
+    }
+
+    /// A white four-pointed star, tinted gold by the emitters.
+    private static let sparkleTexture: SKTexture = {
+        let side: CGFloat = 32
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+            let c = side / 2, inner = side * 0.09
+            let path = UIBezierPath()
+            path.move(to: CGPoint(x: c, y: 0))
+            path.addQuadCurve(to: CGPoint(x: side, y: c), controlPoint: CGPoint(x: c + inner, y: c - inner))
+            path.addQuadCurve(to: CGPoint(x: c, y: side), controlPoint: CGPoint(x: c + inner, y: c + inner))
+            path.addQuadCurve(to: CGPoint(x: 0, y: c), controlPoint: CGPoint(x: c - inner, y: c + inner))
+            path.addQuadCurve(to: CGPoint(x: c, y: 0), controlPoint: CGPoint(x: c - inner, y: c - inner))
+            UIColor.white.setFill()
+            path.fill()
+        }
+        return SKTexture(image: image)
+    }()
+
+    /// After a clean board's rainbow: switch blocks to the game's new skin, with a little reveal.
+    fileprivate func revealSkinIfChanged() {
+        let skin = BlockSkin(cleanBoards: game.stats.cleanBoards)
+        guard skin != shownSkin else { return }
+        shownSkin = skin
+        BlockSkin.current = skin
+        rebuildBoard()
+        rebuildTray(animated: true)
+        for block in blockNodes.values {
+            block.setScale(0.6)
+            block.run(.scale(to: 1, duration: 0.25))
+        }
+
+        let label = SKLabelNode()
+        let emoji: String
+        switch skin {
+        case .classic: emoji = "✨ "
+        case .watermelon: emoji = "🍉 "
+        case .lava: emoji = "🌋 "
+        case .magma: emoji = "🔥 "
+        }
+        label.attributedText = NSAttributedString(string: emoji + skin.announcement, attributes: [
+            .font: UIFont.systemFont(ofSize: 28, weight: .heavy),
+            .foregroundColor: skin.accentColor ?? theme.accent,
+        ])
+        label.verticalAlignmentMode = .center
+        label.position = CGPoint(x: boardRect.midX, y: boardRect.midY)
+        label.setScale(0.5)
+        label.alpha = 0
+        effectLayer.addChild(label)
+        let pop = SKAction.scale(to: 1.1, duration: 0.18)
+        pop.timingMode = .easeOut
+        label.run(.sequence([
+            .group([.fadeIn(withDuration: 0.12), pop]),
+            .scale(to: 1, duration: 0.12),
+            .wait(forDuration: 1.1),
+            .group([.fadeOut(withDuration: 0.3), .moveBy(x: 0, y: metrics.cell * 0.5, duration: 0.3)]),
+            .removeFromParent(),
+        ]))
+        haptics.placed()
+    }
 }

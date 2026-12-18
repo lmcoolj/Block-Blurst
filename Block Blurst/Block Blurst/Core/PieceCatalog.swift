@@ -81,4 +81,9 @@ nonisolated enum PieceCatalog {
     static func shape(id: String) -> Shape? { byID[id] }
 
     static var totalWeight: Int { all.reduce(0) { $0 + $1.weight } }
+
+    /// The most lines one piece can complete at once: a piece spanning r rows and c columns
+    /// can finish at most r + c lines. With this catalog that is 6 (for example the 3×3 square
+    /// completing 3 rows and 3 columns).
+    static let maxLinesInOneMove = all.map { $0.width + $0.height }.max() ?? 0
 }

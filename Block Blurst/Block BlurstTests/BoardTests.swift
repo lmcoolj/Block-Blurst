@@ -5,6 +5,7 @@
 //  Placement validity, line detection and clearing.
 //
 
+import Foundation
 import Testing
 @testable import Block_Blurst
 
@@ -175,9 +176,15 @@ struct ScoringTests {
     @Test func clearPointsRewardMultiLineClears() {
         #expect(Scoring.clearPoints(lines: 0) == 0)
         #expect(Scoring.clearPoints(lines: 1) == 100)
-        #expect(Scoring.clearPoints(lines: 2) == 300)
-        #expect(Scoring.clearPoints(lines: 3) == 600)
-        #expect(Scoring.clearPoints(lines: 4) == 1_000)
+        #expect(Scoring.clearPoints(lines: 2) == 400)
+        #expect(Scoring.clearPoints(lines: 3) == 900)
+        #expect(Scoring.clearPoints(lines: 4) == 1_600)
+        #expect(Scoring.clearPoints(lines: 6) == 3_600)
+        // Each extra line in a combo is worth more than the previous one.
+        for n in 2...6 {
+            #expect(Scoring.clearPoints(lines: n) - Scoring.clearPoints(lines: n - 1)
+                    > Scoring.clearPoints(lines: n - 1) - Scoring.clearPoints(lines: max(0, n - 2)))
+        }
     }
 
     @Test func gameScoresPlacementAndClears() {
@@ -220,5 +227,64 @@ struct ScoringTests {
     @Test func placingOnEmptyBoardIsNotABoardClear() {
         var game = Game(board: Board(), tray: [shape("dot"), shape("dot"), shape("dot")])
         #expect(game.place(slot: 0, at: Cell(row: 0, col: 0))!.boardClearPoints == 0)
+    }
+}
+
+struct ComboTests {
+    @Test func biggestPossibleComboIsSixLines() {
+        #expect(PieceCatalog.maxLinesInOneMove == 6)
+    }
+
+    /// Rows 0–2 and columns 0–2 full except their shared 3×3 corner; one extra block far away
+    /// so the board isn't emptied. The 3×3 square in the corner completes 6 lines.
+    private func blurstBoard() -> Board {
+        var rows: [String] = []
+        for r in 0..<8 {
+            var line = ""
+            for c in 0..<8 {
+                let inCorner = r < 3 && c < 3
+                let inBand = r < 3 || c < 3
+                line += (inBand && !inCorner) || (r == 6 && c == 6) ? "#" : "."
+            }
+            rows.append(line)
+        }
+        return Board(rows)
+    }
+
+    @Test func sixLineComboIsABlockBlurst() throws {
+        var game = Game(board: blurstBoard(), tray: [shape("square3"), shape("dot"), shape("dot")])
+        let move = game.place(slot: 0, at: Cell(row: 0, col: 0))
+        let result = try #require(move)
+        #expect(result.change.linesCleared == 6)
+        #expect(result.isBlurst)
+        #expect(!result.clearedBoard)
+        #expect(result.points == 90 + 3_600 + Scoring.blurstBonus)
+        #expect(game.board.filledCount == 1)
+    }
+
+    @Test func smallerCombosAreNotABlurst() throws {
+        var game = Game(board: Board(["#######.", "#######.", "........", "........",
+                                      "........", "........", "........", "........"]),
+                        tray: [shape("line2-v"), shape("dot"), shape("dot")])
+        let move = game.place(slot: 0, at: Cell(row: 0, col: 7))
+        let result = try #require(move)
+        #expect(result.change.linesCleared == 2)
+        #expect(!result.isBlurst)
+        #expect(result.points == 20 + 400 + Scoring.boardClearBonus)
+    }
+
+    @Test func cleanBoardsAreCountedAndOldSavesStillLoad() throws {
+        var game = Game(board: Board(["#######.", "........", "........", "........",
+                                      "........", "........", "........", "........"]),
+                        tray: [shape("dot"), shape("dot"), shape("dot")])
+        let move = game.place(slot: 0, at: Cell(row: 0, col: 7))
+        #expect(move?.clearedBoard == true)
+        #expect(game.stats.cleanBoards == 1)
+
+        // A save written before cleanBoards existed.
+        let old = #"{"piecesPlaced":3,"linesCleared":1,"traysDealt":2,"fallbackTrays":0,"unplaceableTrays":0}"#
+        let stats = try JSONDecoder().decode(GameStats.self, from: Data(old.utf8))
+        #expect(stats.cleanBoards == 0)
+        #expect(stats.piecesPlaced == 3)
     }
 }

@@ -34,6 +34,8 @@ Debug builds accept launch arguments (set them in the scheme or with `simctl lau
 | (any scenario) | Skips the main menu |
 | `-scenario clear` | Starts on a board where the 2×2 square clears 4 lines and empties the board |
 | `-scenario gameover` | Starts on a checkerboard one move from game over |
+| `-scenario blurst` | Starts where the 3×3 square makes a 6-line BLOCK BLURST and empties the board |
+| `-skin watermelon` (or `lava`, `magma`) | Starts with that block skin |
 | `-slowmo` | Runs animations at 1/10 speed |
 
 ## Tests
@@ -109,10 +111,22 @@ The total weight is 55, so a weight of 1 is about a 1.8% chance per draw.
 | Event | Points |
 | --- | --- |
 | Placing a piece | 10 per cell |
-| Clearing lines in one move | 100 × (1 + 2 + … + n): 100, 300, 600, 1,000 … |
+| Clearing lines in one move (a combo) | 100 × n²: 100, 400, 900, 1,600, 2,500, 3,600 |
+| **BLOCK BLURST:** the biggest combo possible (6 lines, with the 3×3 square) | +5,000 bonus |
 | Emptying the whole board | +1,000 bonus (and a rainbow) |
 
-There are no streaks or combos. Each move scores on its own.
+Bigger combos are worth more for every line: a 4-line combo scores 16 times a single line. The
+biggest possible combo is worked out from the piece catalog (the widest-plus-tallest piece), so
+it stays right if pieces change. A BLOCK BLURST fills the screen with "BLOCK BLURRRRSTT!!!" in
+gold, with rings, sparkles and a drum-roll of haptics. There are no streaks across moves: each
+move scores on its own.
+
+### Block skins
+
+Every time you empty the board, after the rainbow, the blocks change look for the rest of that
+game: **Watermelon** (green rind, red flesh, seeds), then **Lava** (molten and glowing), then
+**Magma** (dark rock with glowing cracks), then back to the plain colours. The skin is saved with
+the game. All the artwork is drawn in code (`Render/BlockSkin.swift`).
 
 ## Simulation results
 
@@ -121,13 +135,13 @@ generator deals against an independent brute-force solver.
 
 | Bot | Games | Trays dealt | Unplaceable trays | Fallback deals | Slowest move + deal |
 | --- | --- | --- | --- | --- | --- |
-| Random (picks any legal move) | 5,000 | 26,454 | **0** | 1 | 18.5 ms |
-| Greedy (picks the best-scoring move) | 1,000 | 88,425 | **0** | 0 | 6.5 ms |
+| Random (picks any legal move) | 5,000 | 26,454 | **0** | 1 | 8.2 ms |
+| Greedy (picks the best-scoring move) | 1,000 | 88,425 | **0** | 0 | 5.0 ms |
 
 The solver and the reference never disagreed, and no game ended on a freshly dealt tray.
-Median scores were 590 (random bot) and 16,030 (greedy bot). Times are from a Debug build in
+Median scores were 590 (random bot) and 16,630 (greedy bot). Times are from a Debug build in
 the iOS Simulator on an Apple-silicon Mac, with other builds running at the same time. A typical
-move plus deal takes well under a millisecond (p99 0.64 ms and 0.13 ms), so dealing doesn't drop
+move plus deal takes well under a millisecond (p99 0.55 ms and 0.10 ms), so dealing doesn't drop
 frames at 60 fps. The rare slowest case is about one frame.
 
 ## Design
@@ -137,9 +151,11 @@ frames at 60 fps. The rare slowest case is about one frame.
 - **Motion.** Placed pieces settle with a small squash. Cleared lines burst outward in a wave
   with flying shards. A clean board turns everything rainbow for 3 seconds; with Reduce Motion
   on, the rainbow holds still.
-- **Haptics.** A light tap on placement, stronger hits that scale with the number of lines
-  cleared, a success pattern for a clean board, and a distinct buzz at game over. You can turn
-  them off in Settings.
+- **Haptics.** A soft bump when you pick up a piece, a tick each time its shadow snaps to a new
+  spot (a firmer one when dropping there would clear lines), a light tap on placement, combo
+  hits that roll faster and harder with every extra line, a drum roll for a BLOCK BLURST, a
+  success pattern for a clean board, and a distinct buzz at game over. You can turn them off in
+  Settings.
 - **Logo.** The mark is a staircase of blocks with the top-right block bursting off. It is drawn
   by `Design/make-logo.swift`, which also writes the app icon in standard, dark and tinted
   versions. Regenerate everything with `swift Design/make-logo.swift` from the repository root.
@@ -151,7 +167,8 @@ frames at 60 fps. The rare slowest case is about one frame.
   house button in the game, or **Main menu** on the game-over card, brings you back. The game
   waits underneath, saved.
 - **Game:** the board, the tray, and the score with your best above it.
-- **Settings** panel and **game-over** card are drawn over the game.
+- **Settings** panel and **game-over** card are drawn over the game. Swipe the settings panel
+  down (or tap outside it) to close it.
 
 ## iPad
 
@@ -170,9 +187,9 @@ menu and settings scroll if the window is too short for them.
 - **Starting board:** Empty (default), or Partly filled, which starts with 16 cells (a quarter of
   the board) scattered in small clumps and never a complete line.
 - **Layout** (iPad only): Automatic, Stacked or Side by side.
-- **Drag sensitivity:** 1× (default, pieces follow your finger) up to 2× in five steps. Higher
-  settings move the piece further than your finger, so you can reach across the board with a
-  small thumb movement.
+- **Drag sensitivity:** 1× (pieces follow your finger) up to 2× in five steps, 1.25× by default.
+  Higher settings move the piece further than your finger, so you can reach across the board
+  with a small thumb movement. Tap a step or slide your finger along the steps.
 - **Haptics:** on or off.
 - **New game** and **Reset best**, each with a confirmation.
 

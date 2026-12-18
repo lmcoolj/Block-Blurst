@@ -21,13 +21,15 @@ struct SettingsView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var appeared = false
+    /// How far the panel is being dragged down (swipe down to close).
+    @State private var dragDown: CGFloat = 0
     @State private var confirming: Confirmation?
 
     private var theme: Theme { Theme.forStyle(colorScheme == .dark ? .dark : .light) }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.black.opacity(appeared ? 0.35 : 0)
+            Color.black.opacity(appeared ? 0.35 * max(0, 1 - dragDown / 500) : 0)
                 .ignoresSafeArea()
                 .onTapGesture { close() }
                 .accessibilityHidden(true)
@@ -37,15 +39,43 @@ struct SettingsView: View {
                 panel
                 ScrollView { panel }.scrollBounceBehavior(.basedOnSize)
             }
-            .offset(y: appeared ? 0 : 1200)
+            .offset(y: appeared ? dragDown : 1200)
+            .gesture(swipeDownToClose)
         }
         .onAppear {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { appeared = true }
         }
     }
 
+    /// Drag the panel down to close it; let go early and it springs back. Controls inside
+    /// the panel (like the sensitivity slider) keep their own drags.
+    private var swipeDownToClose: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                let y = value.translation.height
+                // Follows the finger downwards; resists being pulled up.
+                dragDown = y > 0 ? y : -sqrt(-y) * 2
+            }
+            .onEnded { value in
+                if value.translation.height > 110 || value.predictedEndTranslation.height > 260 {
+                    Haptics.tick()
+                    close()
+                } else {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { dragDown = 0 }
+                }
+            }
+    }
+
     private var panel: some View {
         VStack(alignment: .leading, spacing: 20) {
+            Capsule()
+                .fill(Color(theme.emptyCell))
+                .frame(width: 40, height: 5)
+                .frame(maxWidth: .infinity)
+                .padding(.top, -10)
+                .padding(.bottom, -12)
+                .accessibilityHidden(true)
+
             header
 
             VStack(alignment: .leading, spacing: 10) {
@@ -337,6 +367,7 @@ private struct LayoutTile: View {
 /// Drag sensitivity as a row of blocks that grow from left to right; tap one to pick it.
 private struct SensitivityRow: View {
     @Binding var step: Int
+    @State private var scrubbing = false
     let maxStep: Int
     let multiplier: Double
     let theme: Theme
@@ -359,20 +390,35 @@ private struct SensitivityRow: View {
                     .foregroundStyle(Color(theme.accent))
                     .contentTransition(.numericText())
             }
-            HStack(alignment: .bottom, spacing: 8) {
-                ForEach(0...maxStep, id: \.self) { i in
-                    Button {
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) { step = i }
-                    } label: {
+            // Tap a block, or slide a finger along the row to scrub through the steps.
+            GeometryReader { geo in
+                HStack(alignment: .bottom, spacing: 8) {
+                    ForEach(0...maxStep, id: \.self) { i in
                         RoundedRectangle(cornerRadius: 7)
                             .fill(Color(i <= step ? theme.accent : theme.emptyCell))
                             .frame(height: 18 + CGFloat(i) * 7)
                             .frame(maxWidth: .infinity, minHeight: 46, alignment: .bottom)
-                            .contentShape(Rectangle())
+                            .scaleEffect(i == step && scrubbing ? 1.08 : 1, anchor: .bottom)
                     }
-                    .buttonStyle(PressScaleStyle())
                 }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            scrubbing = true
+                            let width = max(1, geo.size.width)
+                            let i = min(maxStep, max(0, Int(value.location.x / width * CGFloat(maxStep + 1))))
+                            if i != step {
+                                Haptics.tick()
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) { step = i }
+                            }
+                        }
+                        .onEnded { _ in
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) { scrubbing = false }
+                        }
+                )
             }
+            .frame(height: 46)
             .accessibilityElement()
             .accessibilityLabel("Drag sensitivity")
             .accessibilityValue(multiplier.formatted(.number.precision(.fractionLength(0...2))) + " times")

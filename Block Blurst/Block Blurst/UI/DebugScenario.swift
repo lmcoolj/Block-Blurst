@@ -3,8 +3,9 @@
 //  Block Blurst
 //
 //  DEBUG builds only: start from a preset board to check clears and game over
-//  quickly. Launch with `-scenario clear` or `-scenario gameover`;
-//  add `-slowmo` to play animations at 1/10 speed.
+//  quickly. Launch with `-scenario clear`, `-scenario gameover` or
+//  `-scenario blurst`; add `-skin watermelon|lava|magma` to start with a block
+//  skin, and `-slowmo` to play animations at 1/10 speed.
 //
 
 #if DEBUG
@@ -15,6 +16,16 @@ enum DebugScenario: String {
     case clear
     /// Placing the single block leaves no room for the square: game over.
     case gameover
+    /// The 3×3 square completes 3 rows and 3 columns at once (a BLOCK BLURST) and
+    /// empties the board, revealing the first block skin.
+    case blurst
+
+    /// `-skin <name>`: start with this block skin (for checking the artwork).
+    static let skinOverride: BlockSkin? = {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-skin"), i + 1 < args.count else { return nil }
+        return ["classic": .classic, "watermelon": .watermelon, "lava": .lava, "magma": .magma][args[i + 1]]
+    }()
 
     /// Only the first game after launch uses the scenario; restarts are normal games.
     static var consumed = false
@@ -38,6 +49,11 @@ enum DebugScenario: String {
                 "#.#.#.#.", ".#.#.#.#", "#.#.#.#.", ".#.#.#.#",
                 "#.#.#.#.", ".#.#.#.#", "#.#.#.#.", ".#.#.#.#",
             ]), tray: [shape("dot"), shape("square2"), nil])
+        case .blurst:
+            return Game(board: Self.board([
+                "...#####", "...#####", "...#####", "###.....",
+                "###.....", "###.....", "###.....", "###.....",
+            ]), tray: [shape("square3"), shape("dot"), shape("line3-h")])
         }
     }
 
