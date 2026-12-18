@@ -200,6 +200,17 @@ menu and settings scroll if the window is too short for them.
 - **Haptics:** on or off.
 - **New game** and **Reset best**, each with a confirmation.
 
+## Web version
+
+`Web/index.html` is a homepage and a playable web version of the game in one file with no
+dependencies: the same pieces, fair deals, combos, BLOCK BLURST, block skins and synthesized
+sounds. It makes no network requests. Your game and best score are kept in the browser's local
+storage. Open the file in a browser, or serve the folder:
+
+```bash
+python3 -m http.server --directory Web
+```
+
 ## Privacy
 
 Block Blurst collects nothing. The current game is saved as a small JSON file in the app's
