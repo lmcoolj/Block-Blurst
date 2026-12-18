@@ -174,13 +174,32 @@ struct LineClearTests {
 struct ScoringTests {
     @Test func clearPointsRewardMultiLineClears() {
         #expect(Scoring.clearPoints(lines: 0) == 0)
-        #expect(Scoring.clearPoints(lines: 1) == 10)
-        #expect(Scoring.clearPoints(lines: 2) == 30)
-        #expect(Scoring.clearPoints(lines: 3) == 60)
-        #expect(Scoring.clearPoints(lines: 4) == 100)
+        #expect(Scoring.clearPoints(lines: 1) == 100)
+        #expect(Scoring.clearPoints(lines: 2) == 300)
+        #expect(Scoring.clearPoints(lines: 3) == 600)
+        #expect(Scoring.clearPoints(lines: 4) == 1_000)
     }
 
     @Test func gameScoresPlacementAndClears() {
+        let board = Board([
+            "#.......",
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+            "######..",
+        ])
+        var game = Game(board: board, tray: [shape("line2-h"), shape("dot"), shape("dot")])
+        let result = game.place(slot: 0, at: Cell(row: 7, col: 6))!
+        #expect(result.placementPoints == 20)
+        #expect(result.clearPoints == 100)
+        #expect(result.boardClearPoints == 0)          // (0,0) is still filled
+        #expect(game.score == 120)
+    }
+
+    @Test func emptyingTheBoardEarnsBonus() {
         let board = Board([
             "........",
             "........",
@@ -193,8 +212,13 @@ struct ScoringTests {
         ])
         var game = Game(board: board, tray: [shape("line2-h"), shape("dot"), shape("dot")])
         let result = game.place(slot: 0, at: Cell(row: 7, col: 6))!
-        #expect(result.placementPoints == 2)
-        #expect(result.clearPoints == 10)
-        #expect(game.score == 12)
+        #expect(result.clearedBoard)
+        #expect(result.points == 20 + 100 + Scoring.boardClearBonus)
+        #expect(game.score == 1_120)
+    }
+
+    @Test func placingOnEmptyBoardIsNotABoardClear() {
+        var game = Game(board: Board(), tray: [shape("dot"), shape("dot"), shape("dot")])
+        #expect(game.place(slot: 0, at: Cell(row: 0, col: 0))!.boardClearPoints == 0)
     }
 }

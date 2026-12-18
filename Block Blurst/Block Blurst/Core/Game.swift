@@ -10,12 +10,15 @@
 import Foundation
 
 nonisolated enum Scoring {
-    /// 1 point for every block placed.
-    static func placementPoints(cellCount: Int) -> Int { cellCount }
+    /// 10 points for every block placed.
+    static func placementPoints(cellCount: Int) -> Int { 10 * cellCount }
 
-    /// Lines cleared together score 10, 30, 60, 100, … (10 × the n-th triangular number),
-    /// so clearing several lines at once is worth more than clearing them one by one.
-    static func clearPoints(lines: Int) -> Int { 10 * lines * (lines + 1) / 2 }
+    /// Lines cleared together score 100, 300, 600, 1,000, … (100 × the n-th triangular
+    /// number), so clearing several lines at once is worth more than one at a time.
+    static func clearPoints(lines: Int) -> Int { 100 * lines * (lines + 1) / 2 }
+
+    /// One-off bonus when a move leaves the whole board empty.
+    static let boardClearBonus = 1_000
 }
 
 nonisolated struct TraySlot: Hashable, Codable, Sendable {
@@ -55,10 +58,13 @@ nonisolated struct MoveResult: Sendable {
     let change: BoardChange
     let placementPoints: Int
     let clearPoints: Int
+    /// `Scoring.boardClearBonus` if this move emptied the board, else 0.
+    let boardClearPoints: Int
     let dealtNewTray: Bool
     let isGameOver: Bool
 
-    var points: Int { placementPoints + clearPoints }
+    var points: Int { placementPoints + clearPoints + boardClearPoints }
+    var clearedBoard: Bool { boardClearPoints > 0 }
 }
 
 nonisolated struct Game: Codable, Sendable {
@@ -124,7 +130,8 @@ nonisolated struct Game: Codable, Sendable {
         tray[slot] = nil
         let placementPoints = Scoring.placementPoints(cellCount: shape.cellCount)
         let clearPoints = Scoring.clearPoints(lines: change.linesCleared)
-        score += placementPoints + clearPoints
+        let boardClearPoints = change.linesCleared > 0 && board.isEmpty ? Scoring.boardClearBonus : 0
+        score += placementPoints + clearPoints + boardClearPoints
         stats.piecesPlaced += 1
         stats.linesCleared += change.linesCleared
 
@@ -137,7 +144,7 @@ nonisolated struct Game: Codable, Sendable {
 
         return MoveResult(slot: slot, shape: shape, change: change,
                           placementPoints: placementPoints, clearPoints: clearPoints,
-                          dealtNewTray: dealt, isGameOver: isOver)
+                          boardClearPoints: boardClearPoints, dealtNewTray: dealt, isGameOver: isOver)
     }
 
     private mutating func dealTray() {

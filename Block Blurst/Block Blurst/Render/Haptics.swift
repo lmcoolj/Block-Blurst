@@ -49,6 +49,12 @@ final class Haptics {
         }
     }
 
+    /// The whole board was emptied: a bright, celebratory pattern.
+    func boardCleared() {
+        guard Haptics.isEnabled else { return }
+        notification.notificationOccurred(.success)
+    }
+
     func gameOver() {
         guard Haptics.isEnabled else { return }
         notification.notificationOccurred(.error)

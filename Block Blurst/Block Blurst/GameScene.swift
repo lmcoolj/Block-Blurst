@@ -210,11 +210,11 @@ final class GameScene: SKScene {
     }
 
     private func updateHUD() {
-        scoreLabel.attributedText = NSAttributedString(string: "\(game.score)", attributes: [
+        scoreLabel.attributedText = NSAttributedString(string: game.score.formatted(), attributes: [
             .font: UIFont.monospacedDigitSystemFont(ofSize: 44, weight: .bold),
             .foregroundColor: theme.primaryText,
         ])
-        bestLabel.attributedText = NSAttributedString(string: "BEST  \(max(bestScore, game.score))", attributes: [
+        bestLabel.attributedText = NSAttributedString(string: "BEST  \(max(bestScore, game.score).formatted())", attributes: [
             .font: UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .semibold),
             .foregroundColor: theme.secondaryText,
             .kern: 1.2,
@@ -392,7 +392,10 @@ final class GameScene: SKScene {
         let lines = result.change.linesCleared
         if lines > 0 {
             haptics.cleared(lines: lines)
-            floatPoints(result.clearPoints, at: pieceCenter)
+            floatPoints(result.clearPoints, lines: lines, at: pieceCenter)
+            if result.clearedBoard {
+                celebrateBoardClear(result.boardClearPoints)
+            }
         } else {
             haptics.placed()
         }
@@ -452,25 +455,52 @@ extension GameScene {
         }
     }
 
-    /// "+30" rises from where lines were cleared.
-    fileprivate func floatPoints(_ points: Int, at point: CGPoint) {
+    /// "+300" rises from where lines were cleared; bigger clears get bigger text.
+    fileprivate func floatPoints(_ points: Int, lines: Int, at point: CGPoint) {
         let label = SKLabelNode()
-        label.attributedText = NSAttributedString(string: "+\(points)", attributes: [
-            .font: UIFont.systemFont(ofSize: 26, weight: .heavy),
+        label.attributedText = NSAttributedString(string: "+\(points.formatted())", attributes: [
+            .font: UIFont.systemFont(ofSize: min(44, 24 + CGFloat(lines - 1) * 6), weight: .heavy),
             .foregroundColor: theme.primaryText,
         ])
         label.verticalAlignmentMode = .center
-        label.position = point
+        // Keep the label on screen even when the clear is at the board's edge.
+        let half = label.frame.width / 2 + 8
+        label.position = CGPoint(x: min(max(point.x, half), size.width - half), y: point.y)
         label.setScale(0.6)
         effectLayer.addChild(label)
         let rise = SKAction.moveBy(x: 0, y: metrics.cell * 0.9, duration: 0.7)
         rise.timingMode = .easeOut
         label.run(.sequence([
             .group([rise,
-                    .sequence([.scale(to: 1.05, duration: 0.12), .scale(to: 1, duration: 0.1)]),
-                    .sequence([.wait(forDuration: 0.4), .fadeOut(withDuration: 0.3)])]),
+                    .sequence([.scale(to: 1.08, duration: 0.12), .scale(to: 1, duration: 0.1)]),
+                    .sequence([.wait(forDuration: 0.45 + 0.08 * Double(lines)), .fadeOut(withDuration: 0.3)])]),
             .removeFromParent(),
         ]))
+    }
+
+    /// The whole board is empty: a bigger callout in the accent color.
+    fileprivate func celebrateBoardClear(_ bonus: Int) {
+        let label = SKLabelNode()
+        label.attributedText = NSAttributedString(string: "Clean board  +\(bonus.formatted())", attributes: [
+            .font: UIFont.systemFont(ofSize: 30, weight: .heavy),
+            .foregroundColor: theme.accent,
+        ])
+        label.verticalAlignmentMode = .center
+        label.position = CGPoint(x: boardRect.midX, y: boardRect.midY)
+        label.alpha = 0
+        label.setScale(0.5)
+        effectLayer.addChild(label)
+        let pop = SKAction.scale(to: 1.1, duration: 0.18)
+        pop.timingMode = .easeOut
+        label.run(.sequence([
+            .wait(forDuration: 0.3),
+            .group([.fadeIn(withDuration: 0.12), pop]),
+            .scale(to: 1, duration: 0.12),
+            .wait(forDuration: 0.7),
+            .group([.fadeOut(withDuration: 0.3), .moveBy(x: 0, y: metrics.cell * 0.5, duration: 0.3)]),
+            .removeFromParent(),
+        ]))
+        run(.wait(forDuration: 0.3)) { [weak self] in self?.haptics.boardCleared() }
     }
 
     fileprivate func popScore() {
