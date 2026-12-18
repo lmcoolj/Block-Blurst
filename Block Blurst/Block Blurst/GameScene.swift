@@ -53,8 +53,12 @@ final class GameScene: SKScene {
     private struct Drag {
         let node: PieceNode
         let touch: UITouch
+        /// Where the finger first touched; movement from here is scaled by `dragMultiplier`.
+        let start: CGPoint
         var origin: Cell?
     }
+    /// Drag sensitivity: how far a piece moves per point of finger movement (1 = follows the finger).
+    var dragMultiplier: CGFloat = 1
     private var drag: Drag?
     private let haptics = Haptics()
     /// Blocks currently tinted because the dragged piece would clear their line.
@@ -380,7 +384,7 @@ final class GameScene: SKScene {
         node.removeAllActions()
         node.alpha = 1
         node.zPosition = 10
-        drag = Drag(node: node, touch: touch, origin: nil)
+        drag = Drag(node: node, touch: touch, start: point, origin: nil)
         haptics.prepare()
         node.run(.scale(to: 1, duration: 0.08))
         updateDrag(to: point)
@@ -411,9 +415,13 @@ final class GameScene: SKScene {
         CGPoint(x: finger.x, y: finger.y + CGFloat(shape.height) * metrics.cell / 2 + metrics.cell * 1.1)
     }
 
-    private func updateDrag(to finger: CGPoint) {
+    private func updateDrag(to touchPoint: CGPoint) {
         guard var current = drag else { return }
         let node = current.node
+        // Scale the finger's travel from where it started, keeping the piece on screen.
+        let finger = CGPoint(
+            x: min(max(current.start.x + (touchPoint.x - current.start.x) * dragMultiplier, 0), size.width),
+            y: min(max(current.start.y + (touchPoint.y - current.start.y) * dragMultiplier, 0), size.height))
         let position = liftedPosition(for: finger, shape: node.shape)
         node.position = position
 

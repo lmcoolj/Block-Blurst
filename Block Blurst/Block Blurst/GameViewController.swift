@@ -62,6 +62,7 @@ final class GameViewController: UIViewController {
             let scene = GameScene(size: view.bounds.size, game: initialGame())
             scene.bestScore = settings.bestScore
             scene.layoutPreference = currentLayoutPreference()
+            scene.dragMultiplier = settings.dragMultiplier
             scene.onGameChanged = { [weak self] game in self?.gameDidChange(game) }
             scene.onGameOver = { [weak self] game in self?.showGameOver(for: game, animated: true) }
             self.scene = scene
@@ -229,14 +230,16 @@ final class GameViewController: UIViewController {
         traitCollection.userInterfaceIdiom == .pad ? settings.boardLayout : .stacked
     }
 
-    /// Applies the iPad layout setting as soon as it changes (even with Settings open).
+    /// Applies the layout and drag settings as soon as they change (even with Settings open).
     private func followLayoutSetting() {
         withObservationTracking {
             _ = settings.boardLayout
+            _ = settings.dragSensitivity
         } onChange: { [weak self] in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.scene?.layoutPreference = self.currentLayoutPreference()
+                self.scene?.dragMultiplier = self.settings.dragMultiplier
                 self.followLayoutSetting()
             }
         }

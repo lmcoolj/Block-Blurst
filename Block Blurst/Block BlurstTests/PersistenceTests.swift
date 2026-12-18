@@ -94,6 +94,25 @@ struct AppSettingsTests {
         #expect(s.startMode == .empty)
         #expect(s.hapticsEnabled)
         #expect(s.bestScore == 0)
+        #expect(s.dragSensitivity == 0)
+        #expect(s.dragMultiplier == 1)
+    }
+
+    @Test func dragSensitivityPersistsAndStaysInRange() {
+        let d = freshDefaults()
+        let s = AppSettings(defaults: d)
+        s.dragSensitivity = 2
+        #expect(s.dragMultiplier == 1.5)
+        #expect(AppSettings(defaults: d).dragSensitivity == 2)
+
+        s.dragSensitivity = 99
+        #expect(s.dragSensitivity == AppSettings.maxDragSensitivity)
+        #expect(s.dragMultiplier == 2)
+        s.dragSensitivity = -3
+        #expect(s.dragSensitivity == 0)
+
+        d.set(42, forKey: "dragSensitivity")   // a bad stored value is clamped on load
+        #expect(AppSettings(defaults: d).dragSensitivity == AppSettings.maxDragSensitivity)
     }
 
     @Test func settingsPersist() {

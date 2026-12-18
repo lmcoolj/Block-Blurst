@@ -79,6 +79,9 @@ struct SettingsView: View {
                 }
             }
 
+            SensitivityRow(step: $settings.dragSensitivity, maxStep: AppSettings.maxDragSensitivity,
+                           multiplier: settings.dragMultiplier, theme: theme)
+
             Toggle(isOn: $settings.hapticsEnabled) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Haptics")
@@ -328,6 +331,61 @@ private struct LayoutTile: View {
                 HStack(spacing: 3) { board(30); pieces(vertical: true).scaleEffect(0.7) }
             }
         }
+    }
+}
+
+/// Drag sensitivity as a row of blocks that grow from left to right; tap one to pick it.
+private struct SensitivityRow: View {
+    @Binding var step: Int
+    let maxStep: Int
+    let multiplier: Double
+    let theme: Theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Drag sensitivity")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Color(theme.primaryText))
+                    Text(step == 0 ? "Pieces follow your finger" : "Pieces travel further than your finger")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color(theme.secondaryText))
+                        .contentTransition(.opacity)
+                }
+                Spacer()
+                Text(multiplier.formatted(.number.precision(.fractionLength(0...2))) + "×")
+                    .font(.system(size: 17, weight: .heavy).monospacedDigit())
+                    .foregroundStyle(Color(theme.accent))
+                    .contentTransition(.numericText())
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                ForEach(0...maxStep, id: \.self) { i in
+                    Button {
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) { step = i }
+                    } label: {
+                        RoundedRectangle(cornerRadius: 7)
+                            .fill(Color(i <= step ? theme.accent : theme.emptyCell))
+                            .frame(height: 18 + CGFloat(i) * 7)
+                            .frame(maxWidth: .infinity, minHeight: 46, alignment: .bottom)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                }
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Drag sensitivity")
+            .accessibilityValue(multiplier.formatted(.number.precision(.fractionLength(0...2))) + " times")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: step = min(maxStep, step + 1)
+                case .decrement: step = max(0, step - 1)
+                @unknown default: break
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
     }
 }
 

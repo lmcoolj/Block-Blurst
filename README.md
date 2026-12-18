@@ -170,6 +170,9 @@ menu and settings scroll if the window is too short for them.
 - **Starting board:** Empty (default), or Partly filled, which starts with 16 cells (a quarter of
   the board) scattered in small clumps and never a complete line.
 - **Layout** (iPad only): Automatic, Stacked or Side by side.
+- **Drag sensitivity:** 1× (default, pieces follow your finger) up to 2× in five steps. Higher
+  settings move the piece further than your finger, so you can reach across the board with a
+  small thumb movement.
 - **Haptics:** on or off.
 - **New game** and **Reset best**, each with a confirmation.
 
