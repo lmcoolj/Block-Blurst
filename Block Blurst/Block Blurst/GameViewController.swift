@@ -14,6 +14,7 @@ import SwiftUI
 final class GameViewController: UIViewController {
     private var scene: GameScene?
     private var gameOverHost: UIViewController?
+    private var settingsHost: UIViewController?
     private let settingsButton = UIButton(type: .system)
 
     private let settings = AppSettings()
@@ -171,12 +172,14 @@ final class GameViewController: UIViewController {
     }
 
     @objc private func openSettings() {
+        guard settingsHost == nil else { return }
+        scene?.isUserInteractionEnabled = false
         let inProgress = (scene?.game).map { !$0.isOver && $0.stats.piecesPlaced > 0 } ?? false
-        let view = SettingsView(
+        let panel = SettingsView(
             settings: settings,
             gameInProgress: inProgress,
             onNewGame: { [weak self] in
-                self?.dismiss(animated: true)
+                self?.closeSettings()
                 self?.startNewGame()
             },
             onResetBest: { [weak self] in
@@ -185,13 +188,24 @@ final class GameViewController: UIViewController {
                 self.bestBeforeGame = 0
                 self.scene?.bestScore = 0
             },
-            onDone: { [weak self] in self?.dismiss(animated: true) })
-        let host = UIHostingController(rootView: view)
-        if let sheet = host.sheetPresentationController {
-            sheet.detents = [.medium(), .large()]
-            sheet.prefersGrabberVisible = true
-        }
-        present(host, animated: true)
+            onClose: { [weak self] in self?.closeSettings() })
+        let host = UIHostingController(rootView: panel)
+        host.view.backgroundColor = .clear
+        addChild(host)
+        host.view.frame = view.bounds
+        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(host.view)
+        host.didMove(toParent: self)
+        settingsHost = host
+    }
+
+    private func closeSettings() {
+        guard let host = settingsHost else { return }
+        settingsHost = nil
+        scene?.isUserInteractionEnabled = true
+        host.willMove(toParent: nil)
+        host.view.removeFromSuperview()
+        host.removeFromParent()
     }
 
     // MARK: Appearance

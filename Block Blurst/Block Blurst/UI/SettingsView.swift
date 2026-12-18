@@ -2,6 +2,9 @@
 //  SettingsView.swift
 //  Block Blurst
 //
+//  Settings as a panel in the game's own style: Dusk colors, block-shaped
+//  controls and in-panel confirmations instead of the stock iOS form.
+//
 
 import SwiftUI
 
@@ -11,54 +14,306 @@ struct SettingsView: View {
     let gameInProgress: Bool
     let onNewGame: () -> Void
     let onResetBest: () -> Void
-    let onDone: () -> Void
+    /// Called after the panel has animated away.
+    let onClose: () -> Void
 
-    @State private var confirmNewGame = false
-    @State private var confirmReset = false
+    private enum Confirmation { case newGame, resetBest }
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var appeared = false
+    @State private var confirming: Confirmation?
+
+    private var theme: Theme { Theme.forStyle(colorScheme == .dark ? .dark : .light) }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Starting board", selection: $settings.startMode) {
-                        Text("Empty").tag(StartMode.empty)
-                        Text("Partly filled").tag(StartMode.partlyFilled)
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(appeared ? 0.35 : 0)
+                .ignoresSafeArea()
+                .onTapGesture { close() }
+                .accessibilityHidden(true)
+
+            panel
+                .offset(y: appeared ? 0 : 700)
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { appeared = true }
+        }
+    }
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            header
+
+            VStack(alignment: .leading, spacing: 10) {
+                sectionLabel("Starting board")
+                HStack(spacing: 12) {
+                    StartTile(mode: .empty, title: "Empty", selected: settings.startMode == .empty, theme: theme) {
+                        settings.startMode = .empty
                     }
-                } footer: {
-                    Text("Partly filled starts with a quarter of the board already scattered with blocks. Changes apply to your next game.")
+                    StartTile(mode: .partlyFilled, title: "Partly filled",
+                              selected: settings.startMode == .partlyFilled, theme: theme) {
+                        settings.startMode = .partlyFilled
+                    }
                 }
+                Text("Applies to your next game.")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color(theme.secondaryText))
+            }
 
-                Section {
-                    Toggle("Haptics", isOn: $settings.hapticsEnabled)
-                }
-
-                Section {
-                    Button("New game") {
-                        if gameInProgress { confirmNewGame = true } else { onNewGame() }
-                    }
-                    .confirmationDialog("End this game and start a new one?", isPresented: $confirmNewGame,
-                                        titleVisibility: .visible) {
-                        Button("Start new game", role: .destructive, action: onNewGame)
-                    }
-
-                    Button("Reset best score", role: .destructive) { confirmReset = true }
-                        .disabled(settings.bestScore == 0)
-                        .confirmationDialog("Reset your best score of \(settings.bestScore.formatted()) to zero?",
-                                            isPresented: $confirmReset, titleVisibility: .visible) {
-                            Button("Reset best score", role: .destructive, action: onResetBest)
-                        }
-                } footer: {
-                    Text("Block Blurst has no ads, no accounts and no tracking. Your games stay on this iPhone.")
+            Toggle(isOn: $settings.hapticsEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Haptics")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Color(theme.primaryText))
+                    Text("Taps when you place and clear")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color(theme.secondaryText))
                 }
             }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", action: onDone)
+            .toggleStyle(BlockToggleStyle(theme: theme))
+            .padding(16)
+            .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
+
+            if let confirming {
+                confirmStrip(confirming)
+                    .transition(.scale(scale: 0.95).combined(with: .opacity))
+            } else {
+                HStack(spacing: 12) {
+                    GameButton(title: "New game", style: .filled(theme.accent)) {
+                        if gameInProgress { setConfirming(.newGame) } else { onNewGame() }
+                    }
+                    GameButton(title: "Reset best", style: .outlined(theme.pieceColors[3])) {
+                        setConfirming(.resetBest)
+                    }
+                    .opacity(settings.bestScore == 0 ? 0.4 : 1)
+                    .disabled(settings.bestScore == 0)
+                }
+                .transition(.opacity)
+            }
+
+            Text("No ads, no accounts, no tracking. Your games stay on this iPhone.")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color(theme.secondaryText))
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 22)
+        .padding(.bottom, 12)
+        .frame(maxWidth: 520)
+        .background(
+            UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30)
+                .fill(Color(theme.card))
+                .ignoresSafeArea(edges: .bottom)
+        )
+    }
+
+    private var header: some View {
+        HStack {
+            Text("Settings")
+                .font(.system(size: 28, weight: .heavy))
+                .foregroundStyle(Color(theme.primaryText))
+            Spacer()
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color(theme.secondaryText))
+                    .frame(width: 36, height: 36)
+                    .background(Color(theme.boardBackground), in: .rect(cornerRadius: 11))
+            }
+            .accessibilityLabel("Close")
+        }
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 13, weight: .bold))
+            .textCase(.uppercase)
+            .kerning(1.2)
+            .foregroundStyle(Color(theme.secondaryText))
+    }
+
+    private func confirmStrip(_ kind: Confirmation) -> some View {
+        let isReset = kind == .resetBest
+        let tint = isReset ? theme.pieceColors[3] : theme.accent
+        return VStack(spacing: 12) {
+            Text(isReset ? "Reset your best of \(settings.bestScore.formatted()) to zero?"
+                         : "End this game and start a new one?")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color(theme.primaryText))
+                .multilineTextAlignment(.center)
+            HStack(spacing: 12) {
+                GameButton(title: isReset ? "Keep it" : "Keep playing", style: .outlined(theme.secondaryText)) {
+                    setConfirming(nil)
+                }
+                GameButton(title: isReset ? "Reset" : "Start over", style: .filled(tint)) {
+                    if isReset {
+                        onResetBest()
+                        setConfirming(nil)
+                    } else {
+                        onNewGame()
+                    }
                 }
             }
         }
-        .tint(Color(Theme.current.accent))
+        .padding(16)
+        .frame(maxWidth: .infinity)
+        .background(Color(tint).opacity(0.12), in: .rect(cornerRadius: 18))
+    }
+
+    private func setConfirming(_ value: Confirmation?) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { confirming = value }
+    }
+
+    private func close() {
+        withAnimation(.easeIn(duration: 0.2)) {
+            appeared = false
+        } completion: {
+            onClose()
+        }
+    }
+}
+
+// MARK: - Pieces of the panel
+
+/// A tappable mini board showing what the starting board looks like.
+private struct StartTile: View {
+    let mode: StartMode
+    let title: String
+    let selected: Bool
+    let theme: Theme
+    let action: () -> Void
+
+    /// A fixed, hand-drawn preview (digits are piece color groups).
+    private static let partlyFilledPreview = [
+        "33......", "3....11.", "........", "..44....",
+        "..4...2.", ".....22.", "0.......", "00...5..",
+    ]
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 10) {
+                preview
+                Text(title)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color(selected ? theme.primaryText : theme.secondaryText))
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18)
+                    .strokeBorder(Color(theme.accent), lineWidth: selected ? 3 : 0)
+            }
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background(Color(theme.accent), in: .rect(cornerRadius: 7))
+                        .offset(x: 6, y: -6)
+                }
+            }
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("\(title) starting board")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var preview: some View {
+        let rows = mode == .partlyFilled ? Self.partlyFilledPreview : Array(repeating: "........", count: 8)
+        return Grid(horizontalSpacing: 2, verticalSpacing: 2) {
+            ForEach(0..<8, id: \.self) { r in
+                GridRow {
+                    ForEach(0..<8, id: \.self) { c in
+                        let ch = Array(rows[r])[c]
+                        RoundedRectangle(cornerRadius: 2.5)
+                            .fill(Color(ch == "." ? theme.emptyCell
+                                                  : theme.color(forGroup: Int(String(ch)) ?? 0)))
+                            .aspectRatio(1, contentMode: .fit)
+                    }
+                }
+            }
+        }
+        .padding(2)
+    }
+}
+
+/// On/off switch with a block for a knob.
+private struct BlockToggleStyle: ToggleStyle {
+    let theme: Theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) { configuration.isOn.toggle() }
+        } label: {
+            HStack {
+                configuration.label
+                Spacer()
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(configuration.isOn ? theme.accent : theme.emptyCell))
+                    .frame(width: 58, height: 34)
+                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(.white)
+                            .frame(width: 26, height: 26)
+                            .padding(4)
+                    }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
+        .accessibilityAddTraits(.isToggle)
+    }
+}
+
+/// Chunky rounded button matching the game-over card.
+struct GameButton: View {
+    enum Style {
+        case filled(UIColor)
+        case outlined(UIColor)
+    }
+
+    let title: String
+    let style: Style
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 17, weight: .bold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .foregroundStyle(foreground)
+                .background(background)
+        }
+        .buttonStyle(PressScaleStyle())
+    }
+
+    private var foreground: Color {
+        switch style {
+        case .filled: .white
+        case .outlined(let c): Color(c)
+        }
+    }
+
+    @ViewBuilder private var background: some View {
+        switch style {
+        case .filled(let c):
+            RoundedRectangle(cornerRadius: 14).fill(Color(c))
+        case .outlined(let c):
+            RoundedRectangle(cornerRadius: 14).strokeBorder(Color(c), lineWidth: 2.5)
+        }
+    }
+}
+
+/// Buttons squash slightly when pressed, like a block being placed.
+struct PressScaleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }

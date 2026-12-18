@@ -53,6 +53,14 @@ final class GameScene: SKScene {
     /// Blocks currently tinted because the dragged piece would clear their line.
     private var previewTinted: [Int] = []
 
+    /// Empty-cell sprites in board order, and the board's backing shape (for the rainbow).
+    private var emptyCellNodes: [SKSpriteNode] = []
+    private var boardBackgroundNode: SKShapeNode?
+    /// Clean-board celebration: everything cycles through the rainbow for a few seconds.
+    private var rainbowStart: TimeInterval?
+    private var rainbowRequested = false
+    private static let rainbowDuration: TimeInterval = 3
+
     #if DEBUG
     private let perfLog = Logger(subsystem: "BlockBlurst", category: "perf")
     #endif
@@ -85,6 +93,74 @@ final class GameScene: SKScene {
         layoutScene()
     }
 
+    // MARK: Rainbow
+
+    override func update(_ currentTime: TimeInterval) {
+        if rainbowRequested {
+            rainbowRequested = false
+            rainbowStart = currentTime
+        }
+        guard let start = rainbowStart else { return }
+        let elapsed = (currentTime - start) * Double(speed)
+        let duration = GameScene.rainbowDuration
+        guard elapsed < duration else {
+            rainbowStart = nil
+            restoreThemeColors()
+            return
+        }
+        // Ease in over 0.3 s, hold, ease out over the last 0.6 s.
+        let strength = CGFloat(min(1, elapsed / 0.3, (duration - elapsed) / 0.6))
+        // With Reduce Motion on, the rainbow stays put instead of sweeping.
+        let phase = UIAccessibility.isReduceMotionEnabled ? 0 : elapsed * 0.7
+        let dark = theme.background.isDark
+
+        func hue(_ offset: Double) -> CGFloat {
+            CGFloat((phase + offset).truncatingRemainder(dividingBy: 1))
+        }
+        func diagonal(_ index: Int) -> Double { Double(index / Board.size + index % Board.size) * 0.055 }
+
+        for (index, node) in emptyCellNodes.enumerated() {
+            let rainbow = UIColor(hue: hue(diagonal(index)), saturation: dark ? 0.55 : 0.35,
+                                  brightness: dark ? 0.42 : 0.96, alpha: 1)
+            node.color = theme.emptyCell.mixed(with: rainbow, amount: strength)
+        }
+        for (index, block) in blockNodes {
+            let base = game.board.colorIndex(at: Cell(index: index)).map(theme.color(forGroup:)) ?? block.color
+            let rainbow = UIColor(hue: hue(diagonal(index)), saturation: 0.75, brightness: 1, alpha: 1)
+            block.color = base.mixed(with: rainbow, amount: strength)
+        }
+        for node in trayNodes.compactMap({ $0 }) {
+            let base = theme.color(forGroup: node.shape.colorIndex)
+            for (i, block) in node.blocks.enumerated() {
+                let rainbow = UIColor(hue: hue(Double(node.slot) * 0.33 + Double(i) * 0.06),
+                                      saturation: 0.75, brightness: 1, alpha: 1)
+                block.color = base.mixed(with: rainbow, amount: strength)
+            }
+        }
+        boardBackgroundNode?.fillColor = theme.boardBackground.mixed(
+            with: UIColor(hue: hue(0.5), saturation: dark ? 0.45 : 0.18, brightness: dark ? 0.24 : 0.97, alpha: 1),
+            amount: strength)
+        backgroundColor = theme.background.mixed(
+            with: UIColor(hue: hue(0.25), saturation: dark ? 0.4 : 0.12, brightness: dark ? 0.16 : 0.98, alpha: 1),
+            amount: strength)
+        updateHUD(scoreColor: theme.primaryText.mixed(
+            with: UIColor(hue: hue(0), saturation: 0.8, brightness: dark ? 1 : 0.85, alpha: 1), amount: strength))
+    }
+
+    /// Puts every color back to the theme after the rainbow.
+    private func restoreThemeColors() {
+        for node in emptyCellNodes { node.color = theme.emptyCell }
+        for (index, block) in blockNodes {
+            if let group = game.board.colorIndex(at: Cell(index: index)) { block.color = theme.color(forGroup: group) }
+        }
+        for node in trayNodes.compactMap({ $0 }) {
+            for block in node.blocks { block.color = theme.color(forGroup: node.shape.colorIndex) }
+        }
+        boardBackgroundNode?.fillColor = theme.boardBackground
+        backgroundColor = theme.background
+        updateHUD()
+    }
+
     /// Redraws everything with `Theme.current` (after a light/dark change).
     func themeDidChange() {
         cancelDrag(animated: false)
@@ -94,6 +170,7 @@ final class GameScene: SKScene {
     /// Replaces the current game (restart or resume) and redraws everything.
     func show(_ newGame: Game) {
         cancelDrag(animated: false)
+        rainbowStart = nil
         game = newGame
         layoutScene()
         onGameChanged?(game)
@@ -159,10 +236,13 @@ final class GameScene: SKScene {
         background.fillColor = theme.boardBackground
         background.strokeColor = .clear
         boardLayer.addChild(background)
+        boardBackgroundNode = background
+        emptyCellNodes.removeAll()
 
         for index in 0..<Board.cellCount {
             let cell = Cell(index: index)
             let empty = makeBlock(color: theme.emptyCell, metrics: metrics)
+            emptyCellNodes.append(empty)
             empty.position = cellCenter(cell)
             empty.zPosition = 1
             boardLayer.addChild(empty)
@@ -209,10 +289,10 @@ final class GameScene: SKScene {
         }
     }
 
-    private func updateHUD() {
+    private func updateHUD(scoreColor: UIColor? = nil) {
         scoreLabel.attributedText = NSAttributedString(string: game.score.formatted(), attributes: [
             .font: UIFont.monospacedDigitSystemFont(ofSize: 44, weight: .bold),
-            .foregroundColor: theme.primaryText,
+            .foregroundColor: scoreColor ?? theme.primaryText,
         ])
         bestLabel.attributedText = NSAttributedString(string: "BEST  \(max(bestScore, game.score).formatted())", attributes: [
             .font: UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .semibold),
@@ -395,6 +475,7 @@ final class GameScene: SKScene {
             floatPoints(result.clearPoints, lines: lines, at: pieceCenter)
             if result.clearedBoard {
                 celebrateBoardClear(result.boardClearPoints)
+                rainbowRequested = true
             }
         } else {
             haptics.placed()
