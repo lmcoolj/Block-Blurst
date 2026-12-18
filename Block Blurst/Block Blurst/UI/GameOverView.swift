@@ -13,6 +13,7 @@ struct GameOverView: View {
     let best: Int
     let isNewBest: Bool
     let onPlayAgain: () -> Void
+    let onMenu: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var appeared = false
@@ -55,6 +56,11 @@ struct GameOverView: View {
                 GameButton(title: "Play again", style: .filled(theme.accent), action: onPlayAgain)
                     .padding(.top, 6)
                 .accessibilityIdentifier("playAgain")
+
+                Button("Main menu", action: onMenu)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color(theme.secondaryText))
+                    .padding(.top, -4)
             }
             .padding(28)
             .frame(maxWidth: 320)

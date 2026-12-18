@@ -30,6 +30,7 @@ Debug builds accept launch arguments (set them in the scheme or with `simctl lau
 
 | Argument | What it does |
 | --- | --- |
+| (any scenario) | Skips the main menu |
 | `-scenario clear` | Starts on a board where the 2×2 square clears 4 lines and empties the board |
 | `-scenario gameover` | Starts on a checkerboard one move from game over |
 | `-slowmo` | Runs animations at 1/10 speed |
@@ -62,7 +63,7 @@ Block Blurst/Block Blurst/
     SeededRNG.swift        SplitMix64, seedable and saved with the game
     Game.swift             Score, tray, turns, game over
   Render/        SpriteKit drawing: theme colours, block sprites, haptics
-  UI/            SwiftUI overlays: settings panel, game-over card
+  UI/            SwiftUI overlays: main menu, settings panel, game-over card
   Persistence/   Save file and settings
   GameScene.swift          Board, tray, drag and drop, animations
   GameViewController.swift Hosts the scene, autosaves, shows overlays
@@ -119,12 +120,14 @@ generator deals against an independent brute-force solver.
 
 | Bot | Games | Trays dealt | Unplaceable trays | Fallback deals | Slowest move + deal |
 | --- | --- | --- | --- | --- | --- |
-| Random (picks any legal move) | 5,000 | 26,454 | **0** | 1 | 5.3 ms |
-| Greedy (picks the best-scoring move) | 1,000 | 88,425 | **0** | 0 | 4.9 ms |
+| Random (picks any legal move) | 5,000 | 26,454 | **0** | 1 | 18.5 ms |
+| Greedy (picks the best-scoring move) | 1,000 | 88,425 | **0** | 0 | 6.5 ms |
 
-The solver and the reference never disagreed, and no game ended on a freshly dealt tray. Times
-are from a Debug build in the iOS Simulator on an Apple-silicon Mac. A typical move plus deal
-takes well under a millisecond (p99 0.54 ms), so dealing never drops a frame at 60 fps.
+The solver and the reference never disagreed, and no game ended on a freshly dealt tray.
+Median scores were 590 (random bot) and 16,030 (greedy bot). Times are from a Debug build in
+the iOS Simulator on an Apple-silicon Mac, with other builds running at the same time. A typical
+move plus deal takes well under a millisecond (p99 0.64 ms and 0.13 ms), so dealing doesn't drop
+frames at 60 fps. The rare slowest case is about one frame.
 
 ## Design
 
@@ -139,6 +142,15 @@ takes well under a millisecond (p99 0.54 ms), so dealing never drops a frame at 
 - **Logo.** The mark is a staircase of blocks with the top-right block bursting off. It is drawn
   by `Design/make-logo.swift`, which also writes the app icon in standard, dark and tinted
   versions. Regenerate everything with `swift Design/make-logo.swift` from the repository root.
+
+## Screens
+
+- **Main menu** at launch: the logo, your best score, **Continue** (with the score of your saved
+  game) or **Play**, **New game** (asks first if a game is in progress) and **Settings**. The
+  house button in the game, or **Main menu** on the game-over card, brings you back. The game
+  waits underneath, saved.
+- **Game:** the board, the tray, and the score with your best above it.
+- **Settings** panel and **game-over** card are drawn over the game.
 
 ## Settings
 

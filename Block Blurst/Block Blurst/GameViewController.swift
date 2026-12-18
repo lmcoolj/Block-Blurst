@@ -2,8 +2,8 @@
 //  GameViewController.swift
 //  Block Blurst
 //
-//  Hosts the SpriteKit game scene and the SwiftUI overlays (game over,
-//  settings), and keeps the game saved: after every move, and again when the
+//  Hosts the SpriteKit game scene and the SwiftUI overlays (main menu,
+//  game over, settings), and keeps the game saved: after every move, and again when the
 //  app goes to the background.
 //
 
@@ -15,7 +15,11 @@ final class GameViewController: UIViewController {
     private var scene: GameScene?
     private var gameOverHost: UIViewController?
     private var settingsHost: UIViewController?
+    private var menuHost: UIViewController?
     private let settingsButton = UIButton(type: .system)
+    private let homeButton = UIButton(type: .system)
+    /// Debug scenarios skip the menu so they start straight on the board.
+    private var skipMenuAtLaunch = false
 
     private let settings = AppSettings()
     private let store = SaveStore.standard
@@ -39,6 +43,7 @@ final class GameViewController: UIViewController {
         }
 
         setUpSettingsButton()
+        setUpHomeButton()
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(saveImmediately),
@@ -62,7 +67,11 @@ final class GameViewController: UIViewController {
             if ProcessInfo.processInfo.arguments.contains("-slowmo") { scene.speed = 0.1 }
             #endif
             skView.presentScene(scene)
-            if scene.game.isOver { showGameOver(for: scene.game, animated: false) }
+            if !skipMenuAtLaunch {
+                showMenu(animated: false)
+            } else if scene.game.isOver {
+                showGameOver(for: scene.game, animated: false)
+            }
         }
         scene?.safeInsets = view.safeAreaInsets
     }
@@ -74,6 +83,7 @@ final class GameViewController: UIViewController {
         #if DEBUG
         if let scenario = DebugScenario.fromLaunchArguments() {
             DebugScenario.consumed = true
+            skipMenuAtLaunch = true
             bestBeforeGame = settings.bestScore
             return scenario.game
         }
@@ -131,7 +141,8 @@ final class GameViewController: UIViewController {
 
         let card = GameOverView(score: game.score, best: settings.bestScore,
                                 isNewBest: game.score > bestBeforeGame && game.score > 0,
-                                onPlayAgain: { [weak self] in self?.startNewGame() })
+                                onPlayAgain: { [weak self] in self?.startNewGame() },
+                                onMenu: { [weak self] in self?.showMenu(animated: true) })
         let host = UIHostingController(rootView: card)
         host.view.backgroundColor = .clear
         addChild(host)
@@ -175,13 +186,14 @@ final class GameViewController: UIViewController {
     @objc private func openSettings() {
         guard settingsHost == nil else { return }
         scene?.isUserInteractionEnabled = false
-        let inProgress = (scene?.game).map { !$0.isOver && $0.stats.piecesPlaced > 0 } ?? false
+        let inProgress = resumableScore() != nil
         let panel = SettingsView(
             settings: settings,
             gameInProgress: inProgress,
             onNewGame: { [weak self] in
                 self?.closeSettings()
                 self?.startNewGame()
+                self?.hideMenu()
             },
             onResetBest: { [weak self] in
                 guard let self else { return }
@@ -203,7 +215,72 @@ final class GameViewController: UIViewController {
     private func closeSettings() {
         guard let host = settingsHost else { return }
         settingsHost = nil
-        scene?.isUserInteractionEnabled = true
+        scene?.isUserInteractionEnabled = menuHost == nil
+        host.willMove(toParent: nil)
+        host.view.removeFromSuperview()
+        host.removeFromParent()
+    }
+
+    // MARK: Main menu
+
+    /// The current game's score if it can be continued (started and not over).
+    private func resumableScore() -> Int? {
+        guard let game = scene?.game, !game.isOver, game.stats.piecesPlaced > 0 else { return nil }
+        return game.score
+    }
+
+    private func setUpHomeButton() {
+        var config = UIButton.Configuration.plain()
+        config.image = UIImage(systemName: "house",
+                               withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .medium))
+        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
+        homeButton.configuration = config
+        homeButton.tintColor = Theme.current.secondaryText
+        homeButton.accessibilityLabel = "Main menu"
+        homeButton.addTarget(self, action: #selector(homeTapped), for: .touchUpInside)
+        homeButton.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(homeButton)
+        NSLayoutConstraint.activate([
+            homeButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 2),
+            homeButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8),
+        ])
+    }
+
+    @objc private func homeTapped() { showMenu(animated: true) }
+
+    private func showMenu(animated: Bool) {
+        guard menuHost == nil else { return }
+        scene?.cancelDrag()
+        if let game = scene?.game { save(game) }
+        dismissGameOver()
+        scene?.isUserInteractionEnabled = false
+        let menu = MainMenuView(
+            settings: settings,
+            resumableScore: resumableScore(),
+            onContinue: { [weak self] in self?.hideMenu() },
+            onNewGame: { [weak self] in
+                self?.startNewGame()
+                self?.hideMenu()
+            },
+            onSettings: { [weak self] in self?.openSettings() })
+        let host = UIHostingController(rootView: menu)
+        host.view.backgroundColor = .clear
+        addChild(host)
+        host.view.frame = view.bounds
+        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(host.view)
+        host.didMove(toParent: self)
+        menuHost = host
+        if animated {
+            host.view.alpha = 0
+            UIView.animate(withDuration: 0.2) { host.view.alpha = 1 }
+        }
+    }
+
+    private func hideMenu() {
+        guard let host = menuHost else { return }
+        menuHost = nil
+        scene?.isUserInteractionEnabled = settingsHost == nil
         host.willMove(toParent: nil)
         host.view.removeFromSuperview()
         host.removeFromParent()
@@ -216,6 +293,7 @@ final class GameViewController: UIViewController {
         Theme.current = Theme.forStyle(traitCollection.userInterfaceStyle)
         view.backgroundColor = Theme.current.background
         settingsButton.tintColor = Theme.current.secondaryText
+        homeButton.tintColor = Theme.current.secondaryText
         scene?.themeDidChange()
     }
 

@@ -367,7 +367,7 @@ final class GameScene: SKScene {
         }
     }
 
-    private func cancelDrag(animated: Bool) {
+    func cancelDrag(animated: Bool = true) {
         guard let drag else { return }
         self.drag = nil
         showPreview(for: drag.node.shape, at: nil)
