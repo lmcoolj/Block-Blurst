@@ -8,12 +8,23 @@
 import Foundation
 import Observation
 
+/// How the board and tray are arranged on iPad. iPhone always stacks them.
+enum BoardLayout: String, CaseIterable, Sendable {
+    /// Side by side when the window is wider than tall, stacked otherwise.
+    case automatic
+    /// Board on top, tray underneath.
+    case stacked
+    /// Board on the left, score and tray in a column on the right.
+    case sideBySide
+}
+
 @Observable
 final class AppSettings {
     private enum Key {
         static let startMode = "startMode"
         static let haptics = "hapticsEnabled"
         static let bestScore = "bestScore"
+        static let boardLayout = "boardLayout"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -30,6 +41,11 @@ final class AppSettings {
         }
     }
 
+    /// iPad only: how the board and tray are arranged.
+    var boardLayout: BoardLayout {
+        didSet { defaults.set(boardLayout.rawValue, forKey: Key.boardLayout) }
+    }
+
     private(set) var bestScore: Int {
         didSet { defaults.set(bestScore, forKey: Key.bestScore) }
     }
@@ -39,6 +55,7 @@ final class AppSettings {
         startMode = defaults.string(forKey: Key.startMode).flatMap(StartMode.init(rawValue:)) ?? .empty
         hapticsEnabled = defaults.object(forKey: Key.haptics) as? Bool ?? true
         bestScore = max(0, defaults.integer(forKey: Key.bestScore))
+        boardLayout = defaults.string(forKey: Key.boardLayout).flatMap(BoardLayout.init(rawValue:)) ?? .automatic
         Haptics.isEnabled = hapticsEnabled
     }
 

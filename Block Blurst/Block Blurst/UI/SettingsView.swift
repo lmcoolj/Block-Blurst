@@ -32,8 +32,12 @@ struct SettingsView: View {
                 .onTapGesture { close() }
                 .accessibilityHidden(true)
 
-            panel
-                .offset(y: appeared ? 0 : 700)
+            // In short windows (iPad multitasking) the panel scrolls instead of clipping.
+            ViewThatFits(in: .vertical) {
+                panel
+                ScrollView { panel }.scrollBounceBehavior(.basedOnSize)
+            }
+            .offset(y: appeared ? 0 : 1200)
         }
         .onAppear {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { appeared = true }
@@ -58,6 +62,21 @@ struct SettingsView: View {
                 Text("Applies to your next game.")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Color(theme.secondaryText))
+            }
+
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                VStack(alignment: .leading, spacing: 10) {
+                    sectionLabel("Layout")
+                    HStack(spacing: 12) {
+                        ForEach(BoardLayout.allCases, id: \.self) { layout in
+                            LayoutTile(layout: layout, selected: settings.boardLayout == layout, theme: theme) {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                    settings.boardLayout = layout
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             Toggle(isOn: $settings.hapticsEnabled) {
@@ -237,6 +256,78 @@ private struct StartTile: View {
             }
         }
         .padding(2)
+    }
+}
+
+/// A tappable sketch of a board layout (iPad only).
+private struct LayoutTile: View {
+    let layout: BoardLayout
+    let selected: Bool
+    let theme: Theme
+    let action: () -> Void
+
+    private var title: String {
+        switch layout {
+        case .automatic: "Automatic"
+        case .stacked: "Stacked"
+        case .sideBySide: "Side by side"
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                sketch.frame(height: 58)
+                Text(title)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color(selected ? theme.primaryText : theme.secondaryText))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18)
+                    .strokeBorder(Color(theme.accent), lineWidth: selected ? 3 : 0)
+            }
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("\(title) layout")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func board(_ side: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 5).fill(Color(theme.emptyCell)).frame(width: side, height: side)
+    }
+
+    private func pieces(vertical: Bool) -> some View {
+        let dot = RoundedRectangle(cornerRadius: 2.5)
+        let colors = [theme.pieceColors[0], theme.pieceColors[2], theme.pieceColors[4]]
+        return Group {
+            if vertical {
+                VStack(spacing: 4) { ForEach(0..<3) { dot.fill(Color(colors[$0])).frame(width: 9, height: 9) } }
+            } else {
+                HStack(spacing: 5) { ForEach(0..<3) { dot.fill(Color(colors[$0])).frame(width: 9, height: 9) } }
+            }
+        }
+    }
+
+    @ViewBuilder private var sketch: some View {
+        switch layout {
+        case .stacked:
+            VStack(spacing: 5) { board(38); pieces(vertical: false) }
+        case .sideBySide:
+            HStack(spacing: 6) { board(44); pieces(vertical: true) }
+        case .automatic:
+            HStack(spacing: 8) {
+                VStack(spacing: 3) { board(26); pieces(vertical: false).scaleEffect(0.7) }
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color(theme.secondaryText))
+                HStack(spacing: 3) { board(30); pieces(vertical: true).scaleEffect(0.7) }
+            }
+        }
     }
 }
 

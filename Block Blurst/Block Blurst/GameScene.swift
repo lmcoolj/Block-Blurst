@@ -28,7 +28,14 @@ final class GameScene: SKScene {
     private var metrics = BlockMetrics(cell: 40, scale: 2)
     private var gridOrigin: CGPoint = .zero      // top-left corner of cell (0,0)
     private var boardRect: CGRect = .zero
-    private var trayCenterY: CGFloat = 0
+    /// Where each tray slot's piece rests.
+    private var traySlotCenters: [CGPoint] = Array(repeating: .zero, count: Game.traySize)
+    /// Wide windows (iPad landscape, wide multitasking windows) put the tray beside the board.
+    private var isWideLayout = false
+    /// The player's layout choice (iPad). Changing it re-lays out the scene at once.
+    var layoutPreference: BoardLayout = .automatic {
+        didSet { if layoutPreference != oldValue { cancelDrag(animated: false); layoutScene() } }
+    }
     private var trayScale: CGFloat = 0.5
 
     private let boardLayer = SKNode()
@@ -90,6 +97,7 @@ final class GameScene: SKScene {
 
     override func didChangeSize(_ oldSize: CGSize) {
         super.didChangeSize(oldSize)
+        cancelDrag(animated: false)
         layoutScene()
     }
 
@@ -181,36 +189,85 @@ final class GameScene: SKScene {
     private func layoutScene() {
         guard size.width > 0, size.height > 0 else { return }
         backgroundColor = theme.background
-
         let scale = view?.contentScaleFactor ?? 2
-        let sideMargin: CGFloat = 14
+
+        /// Board side → (cell, padding, side), snapped to whole points.
+        func boardMetrics(_ boardSide: CGFloat) -> (cell: CGFloat, padding: CGFloat, side: CGFloat) {
+            let padding = (boardSide * 0.025).rounded()
+            let cell = ((boardSide - padding * 2) / CGFloat(Board.size)).rounded(.down)
+            return (cell, padding, cell * CGFloat(Board.size) + padding * 2)
+        }
+
+        let left = safeInsets.left, right = size.width - safeInsets.right
         let top = size.height - safeInsets.top
         let bottom = safeInsets.bottom
-        let hudHeight: CGFloat = 96
-        let available = top - bottom - hudHeight
+        switch layoutPreference {
+        case .automatic: isWideLayout = size.width > size.height * 1.05
+        case .stacked: isWideLayout = false
+        case .sideBySide: isWideLayout = true
+        }
 
-        // The tray needs roughly 40% of the board's height below it.
-        let boardSide = min(size.width - sideMargin * 2, available / 1.42).rounded(.down)
-        let padding = (boardSide * 0.025).rounded()
-        let cell = ((boardSide - padding * 2) / CGFloat(Board.size)).rounded(.down)
-        let gridSide = cell * CGFloat(Board.size)
-        let side = gridSide + padding * 2
-        metrics = BlockMetrics(cell: cell, scale: scale)
+        if isWideLayout {
+            // Board on the left; score and a vertical tray in a column on the right.
+            let topBar: CGFloat = 56          // room for the home and settings buttons
+            let margin: CGFloat = 20, gap: CGFloat = 36
+            let availableHeight = top - topBar - bottom - margin
+            let availableWidth = right - left - margin * 2
+            let columnRatio: CGFloat = 0.55
+            let m = boardMetrics(min(760, availableHeight, (availableWidth - gap) / (1 + columnRatio)).rounded(.down))
+            metrics = BlockMetrics(cell: m.cell, scale: scale)
 
-        let trayHeight = side * 0.42
-        let spare = max(0, available - side - trayHeight)
-        // Share leftover height on tall phones: a little above the board, a little more
-        // between board and tray, and the rest under the tray so it sits within thumb reach
-        // without floating halfway down an empty screen.
-        let boardTop = top - hudHeight - spare * 0.25
-        boardRect = CGRect(x: (size.width - side) / 2, y: boardTop - side, width: side, height: side)
-        gridOrigin = CGPoint(x: boardRect.minX + padding, y: boardRect.maxY - padding)
-        trayCenterY = boardRect.minY - trayHeight / 2 - spare * 0.3
-        trayScale = min(0.62, (size.width / 3 * 0.84) / (5 * cell))
+            let columnWidth = m.side * columnRatio
+            let groupWidth = m.side + gap + columnWidth
+            let x0 = left + (right - left - groupWidth) / 2
+            let y0 = bottom + margin + (availableHeight - m.side) / 2
+            boardRect = CGRect(x: x0, y: y0, width: m.side, height: m.side)
+            gridOrigin = CGPoint(x: boardRect.minX + m.padding, y: boardRect.maxY - m.padding)
 
-        // HUD
-        scoreLabel.position = CGPoint(x: size.width / 2, y: top - 64)
-        bestLabel.position = CGPoint(x: size.width / 2, y: top - 22)
+            let columnX = boardRect.maxX + gap + columnWidth / 2
+            bestLabel.position = CGPoint(x: columnX, y: boardRect.maxY - 10)
+            scoreLabel.position = CGPoint(x: columnX, y: boardRect.maxY - 52)
+
+            let hudHeight: CGFloat = 96
+            let trayTop = boardRect.maxY - hudHeight
+            let slotHeight = (trayTop - boardRect.minY) / CGFloat(Game.traySize)
+            traySlotCenters = (0..<Game.traySize).map { slot in
+                CGPoint(x: columnX, y: trayTop - slotHeight * (CGFloat(slot) + 0.5))
+            }
+            trayScale = min(0.62, (slotHeight * 0.84) / (5 * m.cell), (columnWidth * 0.84) / (5 * m.cell))
+        } else {
+            let sideMargin: CGFloat = 14
+            let hudHeight: CGFloat = 96
+            let available = top - bottom - hudHeight
+
+            // The tray needs roughly 40% of the board's height below it. On iPad the board
+            // is capped so pieces stay a comfortable size.
+            let m = boardMetrics(min(720, right - left - sideMargin * 2, available / 1.42).rounded(.down))
+            metrics = BlockMetrics(cell: m.cell, scale: scale)
+
+            let trayHeight = m.side * 0.42
+            let spare = max(0, available - m.side - trayHeight)
+            // Share leftover height on tall screens: a little above the board, a little more
+            // between board and tray, and the rest under the tray so it sits within thumb reach
+            // without floating halfway down an empty screen.
+            let boardTop = top - hudHeight - spare * 0.25
+            boardRect = CGRect(x: (left + right - m.side) / 2, y: boardTop - m.side, width: m.side, height: m.side)
+            gridOrigin = CGPoint(x: boardRect.minX + m.padding, y: boardRect.maxY - m.padding)
+
+            let trayY = boardRect.minY - trayHeight / 2 - spare * 0.3
+            // Slots spread across the board's width (the full width on iPhone).
+            let trayLeft = min(left, boardRect.minX), trayWidth = max(right, boardRect.maxX) - trayLeft
+            let spread = min(trayWidth, m.side + sideMargin * 2)
+            let start = (left + right - spread) / 2
+            traySlotCenters = (0..<Game.traySize).map { slot in
+                CGPoint(x: start + spread * (CGFloat(slot) + 0.5) / CGFloat(Game.traySize), y: trayY)
+            }
+            trayScale = min(0.62, (spread / 3 * 0.84) / (5 * m.cell))
+
+            scoreLabel.position = CGPoint(x: (left + right) / 2, y: top - 64)
+            bestLabel.position = CGPoint(x: (left + right) / 2, y: top - 22)
+        }
+
         scoreLabel.verticalAlignmentMode = .center
         bestLabel.verticalAlignmentMode = .center
         updateHUD()
@@ -224,8 +281,17 @@ final class GameScene: SKScene {
                 y: gridOrigin.y - (CGFloat(cell.row) + 0.5) * metrics.cell)
     }
 
-    private func traySlotCenter(_ slot: Int) -> CGPoint {
-        CGPoint(x: size.width * (CGFloat(slot) + 0.5) / CGFloat(Game.traySize), y: trayCenterY)
+    private func traySlotCenter(_ slot: Int) -> CGPoint { traySlotCenters[slot] }
+
+    /// The tray slot a touch picks up from: anywhere on the tray's side of the board,
+    /// nearest slot wins.
+    private func traySlot(at point: CGPoint) -> Int? {
+        let inTray = isWideLayout ? point.x > boardRect.maxX + 8 : point.y < boardRect.minY
+        guard inTray else { return nil }
+        return traySlotCenters.indices.min { a, b in
+            hypot(traySlotCenters[a].x - point.x, traySlotCenters[a].y - point.y)
+                < hypot(traySlotCenters[b].x - point.x, traySlotCenters[b].y - point.y)
+        }
     }
 
     private func rebuildBoard() {
@@ -309,9 +375,7 @@ final class GameScene: SKScene {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard drag == nil, !game.isOver, let touch = touches.first else { return }
         let point = touch.location(in: self)
-        guard point.y < boardRect.minY else { return }   // only the tray area picks up pieces
-        let slot = min(Game.traySize - 1, max(0, Int(point.x / (size.width / CGFloat(Game.traySize)))))
-        guard let node = trayNodes[slot] else { return }
+        guard let slot = traySlot(at: point), let node = trayNodes[slot] else { return }
 
         node.removeAllActions()
         node.alpha = 1

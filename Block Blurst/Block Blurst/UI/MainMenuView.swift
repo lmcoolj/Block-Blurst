@@ -28,6 +28,20 @@ struct MainMenuView: View {
         ZStack {
             Color(theme.background).ignoresSafeArea()
 
+            // Short windows (iPad multitasking) scroll instead of clipping.
+            ViewThatFits(in: .vertical) {
+                content
+                ScrollView { content.padding(.vertical, 24) }.scrollBounceBehavior(.basedOnSize)
+            }
+        }
+        .scaleEffect(leaving ? 1.06 : 1)
+        .opacity(leaving ? 0 : 1)
+        .onAppear {
+            withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) { appeared = true }
+        }
+    }
+
+    private var content: some View {
             VStack(spacing: 0) {
                 Spacer(minLength: 24)
 
@@ -74,12 +88,7 @@ struct MainMenuView: View {
             }
             .padding(.horizontal, 28)
             .frame(maxWidth: 460)
-        }
-        .scaleEffect(leaving ? 1.06 : 1)
-        .opacity(leaving ? 0 : 1)
-        .onAppear {
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) { appeared = true }
-        }
+            .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private var buttons: some View {

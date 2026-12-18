@@ -2,7 +2,7 @@
 
 # Block Blurst
 
-A calm, ad-free block-placement puzzle for iPhone. Drag pieces from a tray of
+A calm, ad-free block-placement puzzle for iPhone and iPad. Drag pieces from a tray of
 three onto an 8×8 board. When a row or column fills up, it bursts. The game ends
 when none of the pieces in your tray fit anywhere.
 
@@ -15,7 +15,8 @@ when none of the pieces in your tray fit anywhere.
 ## Requirements
 
 - Xcode 26 or newer
-- iOS 17.0 or newer, iPhone only, portrait
+- iOS 17.0 or newer
+- iPhone (portrait) or iPad (any orientation, any window size)
 
 ## Build and run
 
@@ -152,10 +153,23 @@ frames at 60 fps. The rare slowest case is about one frame.
 - **Game:** the board, the tray, and the score with your best above it.
 - **Settings** panel and **game-over** card are drawn over the game.
 
+## iPad
+
+The board grows to fill the window, up to a comfortable size. iPad has an extra **Layout**
+setting:
+
+- **Automatic** (default): side by side when the window is wider than tall, stacked otherwise.
+- **Stacked:** the board on top, the tray underneath, as on iPhone.
+- **Side by side:** the board on the left, with the score and a vertical tray on the right.
+
+The game, menu and settings adapt as the window is rotated or resized in multitasking, and the
+menu and settings scroll if the window is too short for them.
+
 ## Settings
 
 - **Starting board:** Empty (default), or Partly filled, which starts with 16 cells (a quarter of
   the board) scattered in small clumps and never a complete line.
+- **Layout** (iPad only): Automatic, Stacked or Side by side.
 - **Haptics:** on or off.
 - **New game** and **Reset best**, each with a confirmation.
 
