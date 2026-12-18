@@ -23,6 +23,7 @@ final class AppSettings {
     private enum Key {
         static let startMode = "startMode"
         static let haptics = "hapticsEnabled"
+        static let sound = "soundEnabled"
         static let bestScore = "bestScore"
         static let boardLayout = "boardLayout"
         static let dragSensitivity = "dragSensitivity"
@@ -39,6 +40,13 @@ final class AppSettings {
         didSet {
             defaults.set(hapticsEnabled, forKey: Key.haptics)
             Haptics.isEnabled = hapticsEnabled
+        }
+    }
+
+    var soundEnabled: Bool {
+        didSet {
+            defaults.set(soundEnabled, forKey: Key.sound)
+            SoundEffects.isEnabled = soundEnabled
         }
     }
 
@@ -72,11 +80,13 @@ final class AppSettings {
         self.defaults = defaults
         startMode = defaults.string(forKey: Key.startMode).flatMap(StartMode.init(rawValue:)) ?? .empty
         hapticsEnabled = defaults.object(forKey: Key.haptics) as? Bool ?? true
+        soundEnabled = defaults.object(forKey: Key.sound) as? Bool ?? true
         bestScore = max(0, defaults.integer(forKey: Key.bestScore))
         dragSensitivity = min(max(defaults.object(forKey: Key.dragSensitivity) as? Int ?? Self.defaultDragSensitivity, 0),
                               Self.maxDragSensitivity)
         boardLayout = defaults.string(forKey: Key.boardLayout).flatMap(BoardLayout.init(rawValue:)) ?? .automatic
         Haptics.isEnabled = hapticsEnabled
+        SoundEffects.isEnabled = soundEnabled
     }
 
     /// Raises the best score if `score` beats it.

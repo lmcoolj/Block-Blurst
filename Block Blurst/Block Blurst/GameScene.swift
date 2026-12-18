@@ -105,6 +105,7 @@ final class GameScene: SKScene {
 
     override func didMove(to view: SKView) {
         view.isMultipleTouchEnabled = false
+        SoundEffects.shared.prepare()
         layoutScene()
     }
 
@@ -577,6 +578,7 @@ final class GameScene: SKScene {
                 celebrateBlurst(result.blurstPoints)
             } else {
                 haptics.cleared(lines: lines)
+                SoundEffects.shared.cleared(lines: lines)
             }
             if result.clearedBoard {
                 // After a BLOCK BLURST, let the gold settle before the clean-board callout.
@@ -714,6 +716,7 @@ extension GameScene {
     /// The biggest combo possible: gold flash, rings, a shower of sparkles and the shout.
     fileprivate func celebrateBlurst(_ bonus: Int) {
         haptics.blurst()
+        SoundEffects.shared.blurst()
         let center = CGPoint(x: boardRect.midX, y: boardRect.midY)
         let gold = UIColor(hex: 0xFFD23F)
         let paleGold = UIColor(hex: 0xFFF4C2)

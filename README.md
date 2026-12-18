@@ -156,6 +156,12 @@ frames at 60 fps. The rare slowest case is about one frame.
   hits that roll faster and harder with every extra line, a drum roll for a BLOCK BLURST, a
   success pattern for a clean board, and a distinct buzz at game over. You can turn them off in
   Settings.
+- **Sound.** Original sound effects synthesized in code at launch (`Render/SoundEffects.swift`),
+  with no audio files. A single line rings a two-note chime. A combo climbs a pentatonic scale,
+  one note per line, and lands on a chord that gets fuller with each extra line. A BLOCK BLURST
+  gets a deep boom, a rising run timed to the haptic drum roll, a big shimmering chord and
+  sparkles. Sounds use the ambient audio session, so they mix with your music and follow the
+  ring/silent switch. You can turn them off in Settings.
 - **Logo.** The mark is a staircase of blocks with the top-right block bursting off. It is drawn
   by `Design/make-logo.swift`, which also writes the app icon in standard, dark and tinted
   versions. Regenerate everything with `swift Design/make-logo.swift` from the repository root.
@@ -190,6 +196,7 @@ menu and settings scroll if the window is too short for them.
 - **Drag sensitivity:** 1× (pieces follow your finger) up to 2× in five steps, 1.25× by default.
   Higher settings move the piece further than your finger, so you can reach across the board
   with a small thumb movement. Tap a step or slide your finger along the steps.
+- **Sound:** on or off.
 - **Haptics:** on or off.
 - **New game** and **Reset best**, each with a confirmation.
 

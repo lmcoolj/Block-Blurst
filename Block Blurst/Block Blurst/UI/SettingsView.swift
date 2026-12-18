@@ -112,6 +112,20 @@ struct SettingsView: View {
             SensitivityRow(step: $settings.dragSensitivity, maxStep: AppSettings.maxDragSensitivity,
                            multiplier: settings.dragMultiplier, theme: theme)
 
+            Toggle(isOn: $settings.soundEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Sound")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Color(theme.primaryText))
+                    Text("Chimes for clears and combos")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color(theme.secondaryText))
+                }
+            }
+            .toggleStyle(BlockToggleStyle(theme: theme))
+            .padding(16)
+            .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
+
             Toggle(isOn: $settings.hapticsEnabled) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Haptics")

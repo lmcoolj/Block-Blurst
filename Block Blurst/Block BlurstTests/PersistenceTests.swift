@@ -93,6 +93,7 @@ struct AppSettingsTests {
         let s = AppSettings(defaults: freshDefaults())
         #expect(s.startMode == .empty)
         #expect(s.hapticsEnabled)
+        #expect(s.soundEnabled)
         #expect(s.bestScore == 0)
         #expect(s.dragSensitivity == AppSettings.defaultDragSensitivity)
         #expect(s.dragMultiplier == 1.25)
@@ -120,17 +121,21 @@ struct AppSettingsTests {
         let s = AppSettings(defaults: d)
         s.startMode = .partlyFilled
         s.hapticsEnabled = false
+        s.soundEnabled = false
         s.record(score: 500)
         s.record(score: 200)   // lower scores never replace the best
 
         let reloaded = AppSettings(defaults: d)
         #expect(reloaded.startMode == .partlyFilled)
         #expect(!reloaded.hapticsEnabled)
+        #expect(!reloaded.soundEnabled)
+        #expect(!SoundEffects.isEnabled)
         #expect(reloaded.bestScore == 500)
         #expect(!Haptics.isEnabled)
 
         reloaded.resetBestScore()
         reloaded.hapticsEnabled = true
+        reloaded.soundEnabled = true
         #expect(AppSettings(defaults: d).bestScore == 0)
         #expect(Haptics.isEnabled)
     }
