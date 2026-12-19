@@ -79,8 +79,8 @@ nonisolated struct DropGame: Codable, Sendable {
     /// Seconds per row: 0.8 at level 1, about a fifth quicker each level, never below 0.04.
     static func fallInterval(level: Int) -> Double { max(0.04, 0.8 * pow(0.82, Double(level - 1))) }
 
-    /// Seconds per row while pulling down: about 6 rows a second, and always quicker than falling.
-    static func pullInterval(level: Int) -> Double { min(0.16, 0.6 * fallInterval(level: level)) }
+    /// Seconds per row while pulling down: 7 rows a second, and always quicker than falling.
+    static func pullInterval(level: Int) -> Double { min(1.0 / 7, 0.6 * fallInterval(level: level)) }
 
     /// The shape color at a square, or nil if it's empty.
     func color(row: Int, col: Int) -> Int? {
