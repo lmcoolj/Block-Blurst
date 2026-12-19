@@ -79,6 +79,9 @@ nonisolated struct DropGame: Codable, Sendable {
     /// Seconds per row: 0.8 at level 1, about a fifth quicker each level, never below 0.04.
     static func fallInterval(level: Int) -> Double { max(0.04, 0.8 * pow(0.82, Double(level - 1))) }
 
+    /// Seconds per row while pulling down: about 9 rows a second, and always quicker than falling.
+    static func pullInterval(level: Int) -> Double { min(0.11, 0.6 * fallInterval(level: level)) }
+
     /// The shape color at a square, or nil if it's empty.
     func color(row: Int, col: Int) -> Int? {
         let v = board[row * Self.columns + col]
@@ -133,8 +136,7 @@ nonisolated struct DropGame: Codable, Sendable {
     /// Moves time on. Returns the landing if the piece locked.
     mutating func advance(_ dt: Double, fast: Bool) -> Landing? {
         guard !isOver else { return nil }
-        let normal = Self.fallInterval(level: level)
-        let interval = fast ? min(normal, 0.045) : normal
+        let interval = fast ? Self.pullInterval(level: level) : Self.fallInterval(level: level)
         if fits(current.moved(1, 0)) {
             restClock = 0
             fallClock += dt

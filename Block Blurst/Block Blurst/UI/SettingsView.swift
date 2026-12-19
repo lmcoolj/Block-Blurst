@@ -609,6 +609,7 @@ struct GameButton: View {
 struct PressScaleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .contentShape(Rectangle())   // outlined buttons react across their whole area
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .animation(.spring(response: 0.2, dampingFraction: 0.7), value: configuration.isPressed)
     }

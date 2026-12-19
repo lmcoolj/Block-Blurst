@@ -75,6 +75,10 @@ struct DropGameTests {
         for _ in 0..<(60 * 25) where game.advance(1.0 / 60, fast: false) != nil { landings += 1 }
         #expect(landings >= 1)
         #expect(DropGame.fallInterval(level: 5) < DropGame.fallInterval(level: 1))
+        for level in 1...30 {
+            #expect(DropGame.pullInterval(level: level) < DropGame.fallInterval(level: level))
+            #expect(SandGame.pullSpeed(level: level) > SandGame.fallSpeed(level: level))
+        }
     }
 
     @Test func stackingUpEndsTheGameAndRandomPlayStaysLegal() {

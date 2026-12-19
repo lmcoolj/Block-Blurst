@@ -58,7 +58,11 @@ struct GameOverView: View {
                     .padding(.top, 6)
                 .accessibilityIdentifier("playAgain")
 
-                Button("Main menu", action: onMenu)
+                Button(action: onMenu) {
+                    Text("Main menu")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Color(theme.secondaryText))
                     .padding(.top, -4)
