@@ -41,6 +41,7 @@ final class GameViewController: UIViewController {
         skView.showsFPS = true
         #endif
 
+        applyAppearanceSetting()
         Theme.current = Theme.forStyle(traitCollection.userInterfaceStyle)
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
             self.appearanceDidChange()
@@ -48,7 +49,7 @@ final class GameViewController: UIViewController {
 
         setUpSettingsButton()
         setUpHomeButton()
-        followLayoutSetting()
+        followSettings()
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(saveImmediately),
@@ -235,6 +236,7 @@ final class GameViewController: UIViewController {
     private func showGameOver(_ card: GameOverView) {
         let host = UIHostingController(rootView: card)
         host.view.backgroundColor = .clear
+        host.view.accessibilityViewIsModal = true   // VoiceOver ignores what's underneath
         addChild(host)
         host.view.frame = view.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -302,6 +304,7 @@ final class GameViewController: UIViewController {
             onClose: { [weak self] in self?.closeSettings() })
         let host = UIHostingController(rootView: panel)
         host.view.backgroundColor = .clear
+        host.view.accessibilityViewIsModal = true   // VoiceOver ignores what's underneath
         addChild(host)
         host.view.frame = view.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -326,18 +329,20 @@ final class GameViewController: UIViewController {
         traitCollection.userInterfaceIdiom == .pad ? settings.boardLayout : .stacked
     }
 
-    /// Applies the layout and drag settings as soon as they change (even with Settings open).
-    private func followLayoutSetting() {
+    /// Applies the layout, drag and appearance settings as soon as they change (even with Settings open).
+    private func followSettings() {
         withObservationTracking {
             _ = settings.boardLayout
             _ = settings.dragSensitivity
+            _ = settings.appearance
         } onChange: { [weak self] in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.scene?.layoutPreference = self.currentLayoutPreference()
                 self.scene?.dragMultiplier = self.settings.dragMultiplier
                 self.arcade?.dragMultiplier = self.settings.dragMultiplier
-                self.followLayoutSetting()
+                self.applyAppearanceSetting()
+                self.followSettings()
             }
         }
     }
@@ -404,6 +409,7 @@ final class GameViewController: UIViewController {
             onSettings: { [weak self] in self?.openSettings() })
         let host = UIHostingController(rootView: menu)
         host.view.backgroundColor = .clear
+        host.view.accessibilityViewIsModal = true   // VoiceOver ignores what's underneath
         addChild(host)
         host.view.frame = view.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -428,7 +434,16 @@ final class GameViewController: UIViewController {
 
     // MARK: Appearance
 
-    /// Light/dark mode follows the system setting.
+    /// Light, dark, or whatever the device uses. Covers everything on screen, overlays included.
+    private func applyAppearanceSetting() {
+        overrideUserInterfaceStyle = switch settings.appearance {
+        case .automatic: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    /// The colors changed, from the device or the Appearance setting.
     private func appearanceDidChange() {
         Theme.current = Theme.forStyle(traitCollection.userInterfaceStyle)
         view.backgroundColor = Theme.current.background

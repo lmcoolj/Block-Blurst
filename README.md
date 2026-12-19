@@ -27,8 +27,8 @@ swipe up to hold a piece.
 - **Sand Blurst scoring:** 1 point per grain cleared × level, plus 1 per grain pulled or dropped.
   Every 4 clears is a new level.
 - **Music:** our own arrangement of *Korobeiniki*, a Russian folk song in the public domain,
-  synthesized in code. It has its own switch in Block Drop's settings, follows the silent
-  switch, and stays quiet while you're playing your own music.
+  synthesized in code. It plays in silent mode too, has its own switch in Block Drop's
+  settings, and stays quiet while you're playing your own music.
 
 - **Offline.** The app makes no network requests at all.
 - **No third-party code.** No ads, analytics, crash reporters or tracking. Apple frameworks only
@@ -175,7 +175,7 @@ frames at 60 fps. The rare slowest case is about one frame.
 ## Design
 
 - **Palette "Dusk".** Six piece colours on soft grey-lilac in light mode and deep navy in dark
-  mode. The app follows the system appearance.
+  mode. A button on the main menu switches between them; Settings can also match the device.
 - **Motion.** Placed pieces settle with a small squash. Cleared lines burst outward in a wave
   with flying shards. A clean board turns everything rainbow for 3 seconds; with Reduce Motion
   on, the rainbow holds still.

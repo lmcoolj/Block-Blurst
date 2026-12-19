@@ -5,7 +5,8 @@
 //  The music for Block Drop: our own chiptune arrangement of "Korobeiniki", a Russian folk
 //  song in the public domain. It's written as notes below and synthesized when it's first
 //  needed, so there are no audio files. It loops without a gap and speeds up with the
-//  level. If the player is already listening to something, it stays silent.
+//  level. It plays even with the phone in silent mode (its own switch turns it off), but
+//  stays quiet if the player is already listening to something.
 //
 
 import AVFoundation
@@ -54,7 +55,6 @@ final class Music {
     private func prepare() {
         guard !isSetUp else { return }
         isSetUp = true
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default)
         engine.attach(player)
         engine.attach(tempo)
         engine.connect(player, to: tempo, format: format)
@@ -86,8 +86,10 @@ final class Music {
         guard wanted, Self.isEnabled, !othersPlaying, let loop else {
             if player.isPlaying { player.pause() }
             if engine.isRunning { engine.pause() }
+            setSession(.ambient)
             return
         }
+        setSession(.playback)
         if !engine.isRunning {
             try? AVAudioSession.sharedInstance().setActive(true)
             try? engine.start()
@@ -98,6 +100,16 @@ final class Music {
             player.scheduleBuffer(loop, at: nil, options: .loops)
         }
         if !player.isPlaying { player.play() }
+    }
+}
+
+extension Music {
+    /// `.playback` ignores the silent switch, so it's only used while music plays. The rest of
+    /// the app stays `.ambient`, which respects it. Either way, other apps' audio carries on.
+    private func setSession(_ category: AVAudioSession.Category) {
+        let session = AVAudioSession.sharedInstance()
+        guard session.category != category else { return }
+        try? session.setCategory(category, mode: .default, options: .mixWithOthers)
     }
 }
 

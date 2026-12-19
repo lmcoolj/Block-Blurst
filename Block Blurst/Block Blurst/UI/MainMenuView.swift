@@ -36,6 +36,12 @@ struct MainMenuView: View {
                 content
                 ScrollView { content.padding(.vertical, 24) }.scrollBounceBehavior(.basedOnSize)
             }
+
+            appearanceButton
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.trailing, 16)
+                .padding(.top, 4)
+                .opacity(appeared ? 1 : 0)
         }
         .scaleEffect(leaving ? 1.06 : 1)
         .opacity(leaving ? 0 : 1)
@@ -44,7 +50,24 @@ struct MainMenuView: View {
         }
     }
 
-    private var content: some View {
+    /// Switches between light and dark. Settings can also put it back to automatic.
+    private var appearanceButton: some View {
+        let dark = colorScheme == .dark
+        return Button {
+            Haptics.tick()
+            settings.appearance = dark ? .light : .dark
+        } label: {
+            Image(systemName: dark ? "sun.max.fill" : "moon.fill")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(Color(theme.secondaryText))
+                .frame(width: 46, height: 46)
+                .background(Color(theme.boardBackground), in: .rect(cornerRadius: 14))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(dark ? "Switch to light mode" : "Switch to dark mode")
+    }
+
+    var content: some View {
             VStack(spacing: 0) {
                 Spacer(minLength: 24)
 

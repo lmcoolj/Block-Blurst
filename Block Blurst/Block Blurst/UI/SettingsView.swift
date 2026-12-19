@@ -36,10 +36,17 @@ struct SettingsView: View {
                 .onTapGesture { close() }
                 .accessibilityHidden(true)
 
-            // In short windows (iPad multitasking) the panel scrolls instead of clipping.
+            // On very small screens the options scroll, but the title bar stays put, so
+            // swiping it down always closes the panel.
             ViewThatFits(in: .vertical) {
                 panel
-                ScrollView { panel }.scrollBounceBehavior(.basedOnSize)
+                VStack(spacing: 0) {
+                    titleBar
+                    ScrollView { options.padding(.top, 16) }.scrollBounceBehavior(.basedOnSize)
+                }
+                .frame(maxWidth: 520)
+                .background(panelBackground)
+                .padding(.top, 8)
             }
             .offset(y: appeared ? dragDown : 1200)
             .gesture(swipeDownToClose)
@@ -52,34 +59,56 @@ struct SettingsView: View {
     /// Drag the panel down to close it; let go early and it springs back. Controls inside
     /// the panel (like the sensitivity slider) keep their own drags.
     private var swipeDownToClose: some Gesture {
-        DragGesture(minimumDistance: 12)
-            .onChanged { value in
-                let y = value.translation.height
-                // Follows the finger downwards; resists being pulled up.
-                dragDown = y > 0 ? y : -sqrt(-y) * 2
-            }
-            .onEnded { value in
-                if value.translation.height > 110 || value.predictedEndTranslation.height > 260 {
-                    Haptics.tick()
-                    close()
-                } else {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { dragDown = 0 }
-                }
-            }
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged(pull)
+            .onEnded(endPull)
     }
 
-    private var panel: some View {
-        VStack(alignment: .leading, spacing: 20) {
+    private func pull(_ value: DragGesture.Value) {
+        let y = value.translation.height
+        // Follows the finger downwards; resists being pulled up.
+        dragDown = y > 0 ? y : -sqrt(-y) * 2
+    }
+
+    private func endPull(_ value: DragGesture.Value) {
+        if value.translation.height > 110 || value.predictedEndTranslation.height > 260 {
+            Haptics.tick()
+            close()
+        } else {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { dragDown = 0 }
+        }
+    }
+
+    var panel: some View {
+        VStack(spacing: 16) {
+            titleBar
+            options
+        }
+        .frame(maxWidth: 520)
+        .background(panelBackground)
+    }
+
+    private var panelBackground: some View {
+        UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30)
+            .fill(Color(theme.card))
+            .ignoresSafeArea(edges: .bottom)
+    }
+
+    private var titleBar: some View {
+        VStack(spacing: 8) {
             Capsule()
                 .fill(Color(theme.emptyCell))
                 .frame(width: 40, height: 5)
-                .frame(maxWidth: .infinity)
-                .padding(.top, -10)
-                .padding(.bottom, -12)
                 .accessibilityHidden(true)
-
             header
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 10)
+        .contentShape(Rectangle())
+    }
 
+    private var options: some View {
+        VStack(alignment: .leading, spacing: 16) {
             if game == .blurst {
                 VStack(alignment: .leading, spacing: 10) {
                     sectionLabel("Starting board")
@@ -114,50 +143,20 @@ struct SettingsView: View {
             }
 
             SensitivityRow(step: $settings.dragSensitivity, maxStep: AppSettings.maxDragSensitivity,
-                           multiplier: settings.dragMultiplier, theme: theme)
+                           multiplier: settings.dragMultiplier, theme: theme,
+                           onPull: pull, onPullEnded: endPull)
 
-            Toggle(isOn: $settings.soundEnabled) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Sound")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color(theme.primaryText))
-                    Text("Chimes, thuds and whooshes")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Color(theme.secondaryText))
-                }
-            }
-            .toggleStyle(BlockToggleStyle(theme: theme))
-            .padding(16)
-            .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
+            AppearanceRow(appearance: $settings.appearance, theme: theme)
 
-            if game == .drop {
-                Toggle(isOn: $settings.musicEnabled) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Music")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(Color(theme.primaryText))
-                        Text("Speeds up as you level up")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Color(theme.secondaryText))
-                    }
+            VStack(spacing: 12) {
+                switchRow("Sound", "Chimes, thuds and whooshes", $settings.soundEnabled)
+                if game == .drop {
+                    switchRow("Music", "Plays in silent mode too", $settings.musicEnabled)
                 }
-                .toggleStyle(BlockToggleStyle(theme: theme))
-                .padding(16)
-                .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
+                switchRow("Haptics", "Taps when you place and clear", $settings.hapticsEnabled)
             }
-
-            Toggle(isOn: $settings.hapticsEnabled) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Haptics")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color(theme.primaryText))
-                    Text("Taps when you place and clear")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Color(theme.secondaryText))
-                }
-            }
-            .toggleStyle(BlockToggleStyle(theme: theme))
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
             .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
 
             if let confirming {
@@ -184,14 +183,21 @@ struct SettingsView: View {
                 .multilineTextAlignment(.center)
         }
         .padding(.horizontal, 22)
-        .padding(.top, 22)
         .padding(.bottom, 12)
-        .frame(maxWidth: 520)
-        .background(
-            UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30)
-                .fill(Color(theme.card))
-                .ignoresSafeArea(edges: .bottom)
-        )
+    }
+
+    private func switchRow(_ title: String, _ detail: String, _ isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Color(theme.primaryText))
+                Text(detail)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color(theme.secondaryText))
+            }
+        }
+        .toggleStyle(BlockToggleStyle(theme: theme))
     }
 
     private var header: some View {
@@ -278,8 +284,8 @@ private struct StartTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 10) {
-                preview
+            VStack(spacing: 8) {
+                preview.frame(height: 84)
                 Text(title)
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Color(selected ? theme.primaryText : theme.secondaryText))
@@ -405,6 +411,13 @@ private struct SensitivityRow: View {
     let maxStep: Int
     let multiplier: Double
     let theme: Theme
+    /// A vertical drag that starts here moves the whole panel instead.
+    let onPull: (DragGesture.Value) -> Void
+    let onPullEnded: (DragGesture.Value) -> Void
+
+    private enum Direction { case sideways, vertical }
+    /// Nil until the finger has moved far enough to tell.
+    @State private var direction: Direction?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -437,17 +450,28 @@ private struct SensitivityRow: View {
                 }
                 .contentShape(Rectangle())
                 .gesture(
-                    DragGesture(minimumDistance: 0)
+                    DragGesture(minimumDistance: 0, coordinateSpace: .global)
                         .onChanged { value in
-                            scrubbing = true
-                            let width = max(1, geo.size.width)
-                            let i = min(maxStep, max(0, Int(value.location.x / width * CGFloat(maxStep + 1))))
-                            if i != step {
-                                Haptics.tick()
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) { step = i }
+                            let move = value.translation
+                            if move == .zero { direction = nil }
+                            if direction == nil, hypot(move.width, move.height) > 8 {
+                                direction = abs(move.width) > abs(move.height) ? .sideways : .vertical
+                            }
+                            switch direction {
+                            case .sideways:
+                                scrubbing = true
+                                pick(value.location.x, in: geo.frame(in: .global))
+                            case .vertical: onPull(value)
+                            case nil: break
                             }
                         }
-                        .onEnded { _ in
+                        .onEnded { value in
+                            if direction == .vertical {
+                                onPullEnded(value)
+                            } else {
+                                pick(value.location.x, in: geo.frame(in: .global))
+                            }
+                            direction = nil
                             withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) { scrubbing = false }
                         }
                 )
@@ -465,6 +489,49 @@ private struct SensitivityRow: View {
             }
         }
         .padding(16)
+        .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
+    }
+}
+
+extension SensitivityRow {
+    private func pick(_ x: CGFloat, in frame: CGRect) {
+        let i = min(maxStep, max(0, Int((x - frame.minX) / max(1, frame.width) * CGFloat(maxStep + 1))))
+        guard i != step else { return }
+        Haptics.tick()
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) { step = i }
+    }
+}
+
+/// Light, dark, or matching the device.
+private struct AppearanceRow: View {
+    @Binding var appearance: Appearance
+    let theme: Theme
+
+    private static let options: [(Appearance, String, String)] = [
+        (.automatic, "Auto", "circle.lefthalf.filled"), (.light, "Light", "sun.max.fill"), (.dark, "Dark", "moon.fill"),
+    ]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Self.options, id: \.0) { option, title, symbol in
+                let selected = appearance == option
+                Button {
+                    Haptics.tick()
+                    appearance = option
+                } label: {
+                    Label(title, systemImage: symbol)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(selected ? .white : Color(theme.secondaryText))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Color(selected ? theme.accent : theme.boardBackground), in: .rect(cornerRadius: 13))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("\(title) appearance")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(5)
         .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
     }
 }

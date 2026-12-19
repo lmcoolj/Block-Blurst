@@ -18,6 +18,14 @@ enum BoardLayout: String, CaseIterable, Sendable {
     case sideBySide
 }
 
+/// Light or dark colors.
+enum Appearance: String, CaseIterable, Sendable {
+    /// Follows the device.
+    case automatic
+    case light
+    case dark
+}
+
 @Observable
 final class AppSettings {
     private enum Key {
@@ -26,6 +34,7 @@ final class AppSettings {
         static let sound = "soundEnabled"
         static let music = "musicEnabled"
         static let selectedGame = "selectedGame"
+        static let appearance = "appearance"
         static let bestScore = "bestScore"
         static let dropBest = "bestScore.drop"
         static let sandBest = "bestScore.sand"
@@ -60,6 +69,10 @@ final class AppSettings {
             defaults.set(musicEnabled, forKey: Key.music)
             Music.isEnabled = musicEnabled
         }
+    }
+
+    var appearance: Appearance {
+        didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) }
     }
 
     /// The game picked on the main menu.
@@ -107,6 +120,7 @@ final class AppSettings {
         hapticsEnabled = defaults.object(forKey: Key.haptics) as? Bool ?? true
         soundEnabled = defaults.object(forKey: Key.sound) as? Bool ?? true
         musicEnabled = defaults.object(forKey: Key.music) as? Bool ?? true
+        appearance = defaults.string(forKey: Key.appearance).flatMap(Appearance.init(rawValue:)) ?? .automatic
         selectedGame = defaults.string(forKey: Key.selectedGame).flatMap(GameKind.init(rawValue:)) ?? .blurst
         bestScore = max(0, defaults.integer(forKey: Key.bestScore))
         dropBest = max(0, defaults.integer(forKey: Key.dropBest))
