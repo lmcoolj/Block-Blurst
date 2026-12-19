@@ -95,8 +95,8 @@ nonisolated struct SandGame: Codable, Sendable {
     /// Grains per second.
     static func fallSpeed(level: Int) -> Double { min(120, 26 + 5 * Double(level - 1)) }
 
-    /// Grains per second while pulling down: about 9 squares a second, and always quicker than falling.
-    static func pullSpeed(level: Int) -> Double { max(72, 1.4 * fallSpeed(level: level)) }
+    /// Grains per second while pulling down: about 6 squares a second, and always quicker than falling.
+    static func pullSpeed(level: Int) -> Double { max(50, 1.4 * fallSpeed(level: level)) }
 
     static func color(of grain: UInt8) -> Int { (Int(grain) - 1) / shadeCount }
 
