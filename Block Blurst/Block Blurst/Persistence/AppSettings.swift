@@ -24,7 +24,11 @@ final class AppSettings {
         static let startMode = "startMode"
         static let haptics = "hapticsEnabled"
         static let sound = "soundEnabled"
+        static let music = "musicEnabled"
+        static let selectedGame = "selectedGame"
         static let bestScore = "bestScore"
+        static let dropBest = "bestScore.drop"
+        static let sandBest = "bestScore.sand"
         static let boardLayout = "boardLayout"
         static let dragSensitivity = "dragSensitivity"
     }
@@ -48,6 +52,19 @@ final class AppSettings {
             defaults.set(soundEnabled, forKey: Key.sound)
             SoundEffects.isEnabled = soundEnabled
         }
+    }
+
+    /// Music in Block Drop.
+    var musicEnabled: Bool {
+        didSet {
+            defaults.set(musicEnabled, forKey: Key.music)
+            Music.isEnabled = musicEnabled
+        }
+    }
+
+    /// The game picked on the main menu.
+    var selectedGame: GameKind {
+        didSet { defaults.set(selectedGame.rawValue, forKey: Key.selectedGame) }
     }
 
     /// iPad only: how the board and tray are arranged.
@@ -76,17 +93,30 @@ final class AppSettings {
         didSet { defaults.set(bestScore, forKey: Key.bestScore) }
     }
 
+    private(set) var dropBest: Int {
+        didSet { defaults.set(dropBest, forKey: Key.dropBest) }
+    }
+
+    private(set) var sandBest: Int {
+        didSet { defaults.set(sandBest, forKey: Key.sandBest) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         startMode = defaults.string(forKey: Key.startMode).flatMap(StartMode.init(rawValue:)) ?? .empty
         hapticsEnabled = defaults.object(forKey: Key.haptics) as? Bool ?? true
         soundEnabled = defaults.object(forKey: Key.sound) as? Bool ?? true
+        musicEnabled = defaults.object(forKey: Key.music) as? Bool ?? true
+        selectedGame = defaults.string(forKey: Key.selectedGame).flatMap(GameKind.init(rawValue:)) ?? .blurst
         bestScore = max(0, defaults.integer(forKey: Key.bestScore))
+        dropBest = max(0, defaults.integer(forKey: Key.dropBest))
+        sandBest = max(0, defaults.integer(forKey: Key.sandBest))
         dragSensitivity = min(max(defaults.object(forKey: Key.dragSensitivity) as? Int ?? Self.defaultDragSensitivity, 0),
                               Self.maxDragSensitivity)
         boardLayout = defaults.string(forKey: Key.boardLayout).flatMap(BoardLayout.init(rawValue:)) ?? .automatic
         Haptics.isEnabled = hapticsEnabled
         SoundEffects.isEnabled = soundEnabled
+        Music.isEnabled = musicEnabled
     }
 
     /// Raises the best score if `score` beats it.
@@ -96,5 +126,30 @@ final class AppSettings {
 
     func resetBestScore() {
         bestScore = 0
+    }
+
+    // MARK: Per game
+
+    func best(for kind: GameKind) -> Int {
+        switch kind {
+        case .blurst: bestScore
+        case .drop: dropBest
+        case .sand: sandBest
+        }
+    }
+
+    func record(score: Int, for kind: GameKind) {
+        guard score > best(for: kind) else { return }
+        setBest(score, for: kind)
+    }
+
+    func resetBest(for kind: GameKind) { setBest(0, for: kind) }
+
+    private func setBest(_ value: Int, for kind: GameKind) {
+        switch kind {
+        case .blurst: bestScore = value
+        case .drop: dropBest = value
+        case .sand: sandBest = value
+        }
     }
 }

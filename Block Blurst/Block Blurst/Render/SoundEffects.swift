@@ -23,6 +23,7 @@ final class SoundEffects {
     private var nextPlayer = 0
     private var combos: [Int: AVAudioPCMBuffer] = [:]
     private var blurstBuffer: AVAudioPCMBuffer?
+    private var arcade: [ArcadeSound: AVAudioPCMBuffer] = [:]
     private var isSetUp = false
 
     private init() {}
@@ -49,9 +50,11 @@ final class SoundEffects {
         Task.detached(priority: .utility) {
             let comboSamples = (1...PieceCatalog.maxLinesInOneMove).map { (lines: $0, samples: Synth.combo(lines: $0)) }
             let blurstSamples = Synth.blurst()
+            let arcadeSamples = ArcadeSound.allCases.map { (sound: $0, samples: Synth.arcade($0)) }
             await MainActor.run {
                 for (lines, samples) in comboSamples { self.combos[lines] = self.buffer(samples) }
                 self.blurstBuffer = self.buffer(blurstSamples)
+                for (sound, samples) in arcadeSamples { self.arcade[sound] = self.buffer(samples) }
             }
         }
     }
@@ -64,6 +67,10 @@ final class SoundEffects {
 
     func blurst() {
         play(blurstBuffer)
+    }
+
+    func play(_ sound: ArcadeSound) {
+        play(arcade[sound])
     }
 
     private func play(_ buffer: AVAudioPCMBuffer?) {
@@ -90,6 +97,11 @@ final class SoundEffects {
         samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: samples.count) }
         return buffer
     }
+}
+
+/// Sounds for Block Drop and Sand Blurst.
+nonisolated enum ArcadeSound: CaseIterable, Sendable {
+    case turn, land, levelUp, pour, sandClear, gameOver
 }
 
 /// The synthesizer: sums simple voices into a sample array.
@@ -125,6 +137,43 @@ nonisolated enum Synth {
         if lines >= 5 { mix.bell(pitch(root + 12), at: landing + 0.03, length: 0.6, volume: 0.22) }
         mix.noiseSweep(at: 0, length: landing + 0.1, volume: 0.04 + 0.015 * Double(lines))
         return mix.normalized(peak: Float(min(0.9, 0.55 + 0.06 * Double(lines))))
+    }
+
+    static func arcade(_ sound: ArcadeSound) -> [Float] {
+        var mix: Mix
+        switch sound {
+        case .turn:
+            mix = Mix(seconds: 0.09)
+            mix.bell(pitch(9), at: 0, length: 0.08, volume: 1)
+            return mix.normalized(peak: 0.16)
+        case .land:
+            mix = Mix(seconds: 0.2)
+            mix.boom(at: 0, length: 0.18, volume: 1)
+            return mix.normalized(peak: 0.5)
+        case .levelUp:
+            mix = Mix(seconds: 0.9)
+            for (i, note) in [0, 4, 7, 12].enumerated() {
+                mix.bell(pitch(note), at: 0.08 * Double(i), length: 0.5, volume: 0.5)
+            }
+            return mix.normalized(peak: 0.6)
+        case .pour:
+            mix = Mix(seconds: 0.4)
+            mix.noiseSweep(at: 0, length: 0.38, volume: 1)
+            return mix.normalized(peak: 0.2)
+        case .sandClear:
+            mix = Mix(seconds: 1.5)
+            mix.noiseSweep(at: 0, length: 0.9, volume: 0.35)
+            for (i, note) in [0, 7, 12, 16, 19].enumerated() {
+                mix.bell(pitch(note), at: 0.07 * Double(i), length: 0.8, volume: 0.4)
+            }
+            return mix.normalized(peak: 0.7)
+        case .gameOver:
+            mix = Mix(seconds: 1.4)
+            for (i, note) in [7, 4, 0, -5].enumerated() {
+                mix.bell(pitch(note, base: 261.63), at: 0.16 * Double(i), length: 0.7, volume: 0.5)
+            }
+            return mix.normalized(peak: 0.5)
+        }
     }
 
     /// Timed to the BLOCK BLURST haptics: a 0.75 s run up, then the big hit at 0.8 s.

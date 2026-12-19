@@ -2,7 +2,8 @@
 //  MainMenuView.swift
 //  Block Blurst
 //
-//  The title screen: the logo, your best score, and a way into the game.
+//  The title screen: the logo, the game selector, your best score, and a way into the
+//  selected game.
 //  Shown at launch and from the home button. Covers the game scene, which
 //  keeps the current game paused underneath.
 //
@@ -11,8 +12,8 @@ import SwiftUI
 
 struct MainMenuView: View {
     @Bindable var settings: AppSettings
-    /// Score of a saved game that can be picked up again, or nil if there is none.
-    let resumableScore: Int?
+    /// Scores of saved games that can be picked up again, for the games that have one.
+    let resumableScores: [GameKind: Int]
     let onContinue: () -> Void
     let onNewGame: () -> Void
     let onSettings: () -> Void
@@ -21,6 +22,8 @@ struct MainMenuView: View {
     @State private var appeared = false
     @State private var leaving = false
     @State private var confirmingNewGame = false
+
+    private var selected: GameKind { settings.selectedGame }
 
     private var theme: Theme { Theme.forStyle(colorScheme == .dark ? .dark : .light) }
 
@@ -46,35 +49,52 @@ struct MainMenuView: View {
                 Spacer(minLength: 24)
 
                 LogoMark(theme: theme, animate: appeared)
-                    .frame(width: 190, height: 190)
+                    .frame(width: 128, height: 128)
                     .accessibilityHidden(true)
 
                 Text("Block Blurst")
-                    .font(.system(size: 44, weight: .heavy))
+                    .font(.system(size: 40, weight: .heavy))
                     .foregroundStyle(Color(theme.primaryText))
-                    .padding(.top, 28)
+                    .padding(.top, 18)
                     .opacity(appeared ? 1 : 0)
                     .offset(y: appeared ? 0 : 12)
 
-                Group {
-                    if settings.bestScore > 0 {
-                        Text("BEST  \(settings.bestScore.formatted())")
+                Spacer(minLength: 20)
+
+                HStack(spacing: 10) {
+                    ForEach(GameKind.allCases, id: \.self) { kind in
+                        GameCard(kind: kind, selected: kind == selected, theme: theme) {
+                            guard kind != selected else { return }
+                            Haptics.tick()
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                settings.selectedGame = kind
+                                confirmingNewGame = false
+                            }
+                        }
+                    }
+                }
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 18)
+
+                VStack(spacing: 10) {
+                    Text(selected.tagline)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color(theme.secondaryText))
+                    if settings.best(for: selected) > 0 {
+                        Text("BEST  \(settings.best(for: selected).formatted())")
                             .font(.system(size: 15, weight: .bold).monospacedDigit())
                             .kerning(1.2)
                             .foregroundStyle(Color(theme.secondaryText))
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
                             .background(Color(theme.boardBackground), in: .rect(cornerRadius: 10))
-                    } else {
-                        Text("Fit the blocks. Fill the lines.")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Color(theme.secondaryText))
                     }
                 }
-                .padding(.top, 12)
+                .frame(minHeight: 58, alignment: .top)
+                .padding(.top, 18)
                 .opacity(appeared ? 1 : 0)
 
-                Spacer(minLength: 32)
+                Spacer(minLength: 18)
 
                 buttons
                     .opacity(appeared ? 1 : 0)
@@ -108,7 +128,7 @@ struct MainMenuView: View {
                 .padding(16)
                 .background(Color(theme.accent).opacity(0.12), in: .rect(cornerRadius: 18))
                 .transition(.scale(scale: 0.95).combined(with: .opacity))
-            } else if let score = resumableScore {
+            } else if let score = resumableScores[selected] {
                 GameButton(title: "Continue  ·  \(score.formatted())", style: .filled(theme.accent)) {
                     leave(then: onContinue)
                 }
@@ -132,6 +152,88 @@ struct MainMenuView: View {
             leaving = true
         } completion: {
             action()
+        }
+    }
+}
+
+/// One game in the selector: a little picture of it and its name.
+private struct GameCard: View {
+    let kind: GameKind
+    let selected: Bool
+    let theme: Theme
+    let action: () -> Void
+
+    /// Tiny drawings, digits are palette colors.
+    private static let pictures: [GameKind: [String]] = [
+        .blurst: ["33....", "3..22.", "...22.", "0.....", "00.111", "55555."],
+        .drop: ["..4...", ".444..", "......", "0....5", "00.3.5", "0.3355"],
+    ]
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 9) {
+                picture
+                    .aspectRatio(1, contentMode: .fit)
+                    .clipShape(.rect(cornerRadius: 9))
+                Text(kind.title)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color(selected ? theme.primaryText : theme.secondaryText))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity)
+            .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18)
+                    .strokeBorder(Color(theme.accent), lineWidth: selected ? 3 : 0)
+            }
+            .scaleEffect(selected ? 1 : 0.95)
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(kind.title)
+        .accessibilityIdentifier("game-\(kind.rawValue)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder private var picture: some View {
+        if kind == .sand { sandPicture } else { blockPicture }
+    }
+
+    private var blockPicture: some View {
+        Grid(horizontalSpacing: 2, verticalSpacing: 2) {
+            ForEach(0..<6, id: \.self) { r in
+                GridRow {
+                    ForEach(0..<6, id: \.self) { c in
+                        let ch = Array(Self.pictures[kind]![r])[c]
+                        RoundedRectangle(cornerRadius: 2.5)
+                            .fill(Color(ch == "." ? theme.emptyCell : theme.color(forGroup: Int(String(ch)) ?? 0)))
+                    }
+                }
+            }
+        }
+    }
+
+    /// Dunes of grains under a falling piece.
+    private var sandPicture: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(theme.emptyCell)))
+            let n = 30, g = size.width / CGFloat(n)
+            func fill(_ x: Int, _ y: Int, _ color: Int) {
+                let shade = (x * 7 + y * 13) % 5 == 0 ? 0.82 : 1.0
+                context.fill(Path(CGRect(x: CGFloat(x) * g, y: CGFloat(y) * g, width: g + 0.3, height: g + 0.3)),
+                             with: .color(Color(theme.pieceColors[color]).opacity(shade)))
+            }
+            for x in 0..<n {
+                let t = Double(x) / Double(n)
+                let pink = Int(5 + 3 * sin(t * 5)), orange = Int(5 + 3 * cos(t * 6)), teal = Int(3 + 3 * sin(t * 7 + 2))
+                for k in 0..<(pink + orange + teal) {
+                    fill(x, n - 1 - k, k < pink ? 3 : k < pink + orange ? 2 : 0)
+                }
+            }
+            for (sx, sy) in [(9, 3), (9, 8), (14, 8), (19, 8)] {
+                for y in 0..<5 { for x in 0..<5 { fill(sx + x, sy + y, 5) } }
+            }
         }
     }
 }

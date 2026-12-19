@@ -10,6 +10,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var settings: AppSettings
+    /// The game the panel was opened for: its own options show, and New game / Reset best act on it.
+    var game: GameKind = .blurst
     /// True while a game with at least one move is in progress (starting over would lose it).
     let gameInProgress: Bool
     let onNewGame: () -> Void
@@ -78,23 +80,25 @@ struct SettingsView: View {
 
             header
 
-            VStack(alignment: .leading, spacing: 10) {
-                sectionLabel("Starting board")
-                HStack(spacing: 12) {
-                    StartTile(mode: .empty, title: "Empty", selected: settings.startMode == .empty, theme: theme) {
-                        settings.startMode = .empty
+            if game == .blurst {
+                VStack(alignment: .leading, spacing: 10) {
+                    sectionLabel("Starting board")
+                    HStack(spacing: 12) {
+                        StartTile(mode: .empty, title: "Empty", selected: settings.startMode == .empty, theme: theme) {
+                            settings.startMode = .empty
+                        }
+                        StartTile(mode: .partlyFilled, title: "Partly filled",
+                                  selected: settings.startMode == .partlyFilled, theme: theme) {
+                            settings.startMode = .partlyFilled
+                        }
                     }
-                    StartTile(mode: .partlyFilled, title: "Partly filled",
-                              selected: settings.startMode == .partlyFilled, theme: theme) {
-                        settings.startMode = .partlyFilled
-                    }
+                    Text("Applies to your next game.")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color(theme.secondaryText))
                 }
-                Text("Applies to your next game.")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color(theme.secondaryText))
             }
 
-            if UIDevice.current.userInterfaceIdiom == .pad {
+            if game == .blurst, UIDevice.current.userInterfaceIdiom == .pad {
                 VStack(alignment: .leading, spacing: 10) {
                     sectionLabel("Layout")
                     HStack(spacing: 12) {
@@ -117,7 +121,7 @@ struct SettingsView: View {
                     Text("Sound")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(Color(theme.primaryText))
-                    Text("Chimes for clears and combos")
+                    Text("Chimes, thuds and whooshes")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Color(theme.secondaryText))
                 }
@@ -125,6 +129,22 @@ struct SettingsView: View {
             .toggleStyle(BlockToggleStyle(theme: theme))
             .padding(16)
             .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
+
+            if game == .drop {
+                Toggle(isOn: $settings.musicEnabled) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Music")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(Color(theme.primaryText))
+                        Text("Speeds up as you level up")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Color(theme.secondaryText))
+                    }
+                }
+                .toggleStyle(BlockToggleStyle(theme: theme))
+                .padding(16)
+                .background(Color(theme.boardBackground), in: .rect(cornerRadius: 18))
+            }
 
             Toggle(isOn: $settings.hapticsEnabled) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -151,8 +171,8 @@ struct SettingsView: View {
                     GameButton(title: "Reset best", style: .outlined(theme.pieceColors[3])) {
                         setConfirming(.resetBest)
                     }
-                    .opacity(settings.bestScore == 0 ? 0.4 : 1)
-                    .disabled(settings.bestScore == 0)
+                    .opacity(settings.best(for: game) == 0 ? 0.4 : 1)
+                    .disabled(settings.best(for: game) == 0)
                 }
                 .transition(.opacity)
             }
@@ -203,7 +223,7 @@ struct SettingsView: View {
         let isReset = kind == .resetBest
         let tint = isReset ? theme.pieceColors[3] : theme.accent
         return VStack(spacing: 12) {
-            Text(isReset ? "Reset your best of \(settings.bestScore.formatted()) to zero?"
+            Text(isReset ? "Reset your \(game.title) best of \(settings.best(for: game).formatted()) to zero?"
                          : "End this game and start a new one?")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Color(theme.primaryText))

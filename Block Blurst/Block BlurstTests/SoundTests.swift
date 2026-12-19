@@ -37,10 +37,10 @@ struct SoundTests {
     }
 
     /// 16-bit mono PCM WAV.
-    private static func wav(_ samples: [Float]) -> Data {
+    static func wav(_ samples: [Float], sampleRate: Double = Synth.sampleRate) -> Data {
         var data = Data()
         func put<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
-        let rate = UInt32(Synth.sampleRate), bytes = UInt32(samples.count * 2)
+        let rate = UInt32(sampleRate), bytes = UInt32(samples.count * 2)
         data.append(contentsOf: Array("RIFF".utf8)); put(36 + bytes)
         data.append(contentsOf: Array("WAVEfmt ".utf8)); put(UInt32(16)); put(UInt16(1)); put(UInt16(1))
         put(rate); put(rate * 2); put(UInt16(2)); put(UInt16(16))

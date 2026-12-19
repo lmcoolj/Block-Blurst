@@ -9,6 +9,7 @@
 import SwiftUI
 
 struct GameOverView: View {
+    var title = "Out of room"
     let score: Int
     let best: Int
     let isNewBest: Bool
@@ -35,7 +36,7 @@ struct GameOverView: View {
                 }
                 .accessibilityHidden(true)
 
-                Text("Out of room")
+                Text(title)
                     .font(.system(size: 26, weight: .heavy))
                     .foregroundStyle(Color(theme.primaryText))
 

@@ -10,6 +10,26 @@ A calm, ad-free block-placement puzzle for iPhone and iPad. Drag pieces from a t
 three onto an 8×8 board. When a row or column fills up, it bursts. The game ends
 when none of the pieces in your tray fit anywhere.
 
+The app has three games, picked on the main menu. Each keeps its own saved game and best score:
+
+| Game | How it plays |
+| --- | --- |
+| **Block Blurst** | The puzzle: drag pieces from the tray onto the 8×8 board |
+| **Block Drop** | Falling blocks on a 10×20 board, with hold, a landing shadow, levels and music |
+| **Sand Blurst** | Pieces crumble into sand. Join one color from the left wall to the right to clear it |
+
+Both falling games use the same gestures: drag to steer, tap to turn (the left half of the
+screen turns the other way), pull down to fall faster, flick down to drop. In Block Drop,
+swipe up to hold a piece.
+
+- **Block Drop scoring:** 100 × rows² × level for a clear, plus 1 point per square pulled down
+  and 2 per square dropped. Every 10 rows is a new level, about a fifth faster.
+- **Sand Blurst scoring:** 1 point per grain cleared × level, plus 1 per grain pulled or dropped.
+  Every 4 clears is a new level.
+- **Music:** our own arrangement of *Korobeiniki*, a Russian folk song in the public domain,
+  synthesized in code. It has its own switch in Block Drop's settings, follows the silent
+  switch, and stays quiet while you're playing your own music.
+
 - **Offline.** The app makes no network requests at all.
 - **No third-party code.** No ads, analytics, crash reporters or tracking. Apple frameworks only
   (SwiftUI, SpriteKit, UIKit).
@@ -40,6 +60,8 @@ Debug builds accept launch arguments (set them in the scheme or with `simctl lau
 | `-scenario gameover` | Starts on a checkerboard one move from game over |
 | `-scenario blurst` | Starts where the 3×3 square makes a 6-line BLOCK BLURST and empties the board |
 | `-skin watermelon` (or `lava`, `magma`) | Starts with that block skin |
+| `-game drop` (or `sand`) | Opens that game without the menu |
+| `-prepared` | With `-game`: starts one move from a big clear |
 | `-slowmo` | Runs animations at 1/10 speed |
 
 ## Tests
@@ -69,9 +91,11 @@ Block Blurst/Block Blurst/
     StartBoardGenerator.swift
     SeededRNG.swift        SplitMix64, seedable and saved with the game
     Game.swift             Score, tray, turns, game over
+    Arcade/                Rules for Block Drop and Sand Blurst, and the list of games
   Render/        SpriteKit drawing: theme colours, block sprites, haptics
   UI/            SwiftUI overlays: main menu, settings panel, game-over card
   Persistence/   Save file and settings
+  Arcade/        The scenes for Block Drop and Sand Blurst, and what they share
   GameScene.swift          Board, tray, drag and drop, animations
   GameViewController.swift Hosts the scene, autosaves, shows overlays
 Design/          Logo artwork and the script that draws it

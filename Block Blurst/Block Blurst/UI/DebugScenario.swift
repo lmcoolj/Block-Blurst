@@ -5,7 +5,8 @@
 //  DEBUG builds only: start from a preset board to check clears and game over
 //  quickly. Launch with `-scenario clear`, `-scenario gameover` or
 //  `-scenario blurst`; add `-skin watermelon|lava|magma` to start with a block
-//  skin, and `-slowmo` to play animations at 1/10 speed.
+//  skin, and `-slowmo` to play animations at 1/10 speed. `-game drop` or `-game sand` opens
+//  that game without the menu; add `-prepared` for a board that's one move from a big clear.
 //
 
 #if DEBUG
@@ -26,6 +27,15 @@ enum DebugScenario: String {
         guard let i = args.firstIndex(of: "-skin"), i + 1 < args.count else { return nil }
         return ["classic": .classic, "watermelon": .watermelon, "lava": .lava, "magma": .magma][args[i + 1]]
     }()
+
+    /// `-game drop|sand`: open this game right away, skipping the menu.
+    static let launchGame: GameKind? = {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-game"), i + 1 < args.count else { return nil }
+        return GameKind(rawValue: args[i + 1])
+    }()
+
+    static let wantsPreparedArcade = ProcessInfo.processInfo.arguments.contains("-prepared")
 
     /// Only the first game after launch uses the scenario; restarts are normal games.
     static var consumed = false
