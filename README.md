@@ -209,7 +209,8 @@ menu and settings scroll if the window is too short for them.
 `Web/index.html` is a homepage and a playable web version of the game in one file with no
 dependencies: the same pieces, fair deals, combos, BLOCK BLURST, block skins and synthesized
 sounds. Its only network request is the GitHub star count. Your game and best score are kept in the browser's local
-storage. Open the file in a browser, or serve the folder:
+storage. A button switches between light and dark; until you use it, the page follows your system.
+While you play, the page is locked to one screen, so dragging never scrolls it. Open the file in a browser, or serve the folder:
 
 ```bash
 python3 -m http.server --directory Web

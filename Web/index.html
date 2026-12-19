@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Block Blurst</title>
+<script>try { const t = localStorage.getItem('blockblurst.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <style>
 :root{color-scheme:light dark;
   --bg:light-dark(#f1f1f6,#13141f);--board:light-dark(#e1e2ec,#1c1e2d);--cell:light-dark(#cfd1df,#262839);
@@ -11,7 +12,7 @@
   --accent:light-dark(#5b6cff,#7382ff);--pink:light-dark(#ff7a90,#ff8fa2);--gold:#ffc83d}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0}
+html,body{margin:0;background:var(--bg)}
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font:500 16px/1.55 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{line-height:1.05;margin:0;font-weight:900}
@@ -19,7 +20,7 @@ p{margin:0}
 button{font:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 
-.home{min-height:100svh;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;padding:24px max(5vw,16px)}
+.home{position:relative;min-height:100svh;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;padding:24px max(5vw,16px)}
 .logo svg{width:clamp(112px,22vw,160px);height:auto;filter:drop-shadow(0 18px 40px rgb(0 0 0/.25))}
 .home h1{font-size:clamp(40px,8vw,64px);margin-top:8px}
 .tag{font-size:clamp(20px,3.4vw,26px);font-weight:900;color:var(--accent);margin-top:-6px}
@@ -42,8 +43,10 @@ button{font:inherit;cursor:pointer}
 .perks li:nth-child(5n+2)::before{background:#3fd6c8}.perks li:nth-child(5n+3)::before{background:#ffc066}.perks li:nth-child(5n+4)::before{background:#ff8fa2}.perks li:nth-child(5n)::before{background:#ae79ee}
 .link{background:none;border:0;color:var(--soft);font-weight:800;min-height:44px;padding:0 12px}
 .link:hover{color:var(--ink)}
-.page{min-height:100svh;display:grid;justify-items:center;align-content:center;padding:12px 16px}
-.game{position:relative;width:min(560px,100%,max(300px,calc((100svh - 110px) / 1.46)))}
+/* while playing, the page is exactly one screen and can't scroll */
+.page{position:fixed;inset:0;overflow:hidden;touch-action:none;-webkit-touch-callout:none;display:grid;justify-items:center;align-content:center;padding:12px 16px max(12px,env(safe-area-inset-bottom))}
+html.playing,html.playing body{overflow:hidden;overscroll-behavior:none}
+.game{position:relative;max-width:100%}
 .hud{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .mid{flex:1;text-align:center}
 .score{font-size:clamp(36px,7vw,52px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;transition:transform .12s}
@@ -51,6 +54,11 @@ button{font:inherit;cursor:pointer}
 .best{color:var(--soft);font-weight:800;font-size:15px}
 .icon{width:48px;height:48px;border-radius:14px;border:0;background:var(--board);display:grid;place-items:center;flex:none}
 .icon svg{width:24px;height:24px;fill:var(--ink);stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:480px){.hud{gap:6px}.hud .icon{width:44px;height:44px}.score{font-size:32px}}
+.home .themebtn{position:absolute;top:16px;right:16px}
+.themebtn .moon{display:none}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]) .themebtn .sun{display:none}:root:not([data-theme=dark]) .themebtn .moon{display:inline}}
+:root[data-theme=light] .themebtn .sun{display:none}:root[data-theme=light] .themebtn .moon{display:inline}
 .icon .mute{display:none}
 .icon[aria-pressed=false] .wave{display:none}.icon[aria-pressed=false] .mute{display:inline}
 .icon:hover{filter:brightness(1.1)}
@@ -72,6 +80,7 @@ canvas#play{display:block;width:100%;touch-action:none;user-select:none;-webkit-
 <body>
 <main>
 <section id="home" class="home">
+  <button class="icon themebtn" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" fill="none"/></g><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
   <div class="logo"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="230" fill="#1C1E2D"/><rect x="136" y="136" width="232" height="232" rx="42" fill="#3FD6C8"/><rect x="136" y="396" width="232" height="232" rx="42" fill="#64C3F8"/><rect x="396" y="396" width="232" height="232" rx="42" fill="#AE79EE"/><rect x="136" y="656" width="232" height="232" rx="42" fill="#7382FF"/><rect x="396" y="656" width="232" height="232" rx="42" fill="#FFC066"/><rect x="656" y="656" width="232" height="232" rx="42" fill="#3FD6C8"/><rect x="707.6" y="107.6" width="208.8" height="208.8" rx="37.6" fill="#FF8FA2" transform="rotate(14 812 212)"/><rect x="495" y="211" width="70" height="70" rx="12.6" fill="#FF8FA2" transform="rotate(-22 530 246)"/><rect x="775" y="489" width="54" height="54" rx="9.7" fill="#FF8FA2" transform="rotate(28 802 516)"/></svg></div>
   <h1>Block Blurst</h1>
   <p class="tag">The block puzzle without the bloat.</p>
@@ -104,6 +113,7 @@ canvas#play{display:block;width:100%;touch-action:none;user-select:none;-webkit-
   <div class="game">
     <div class="hud">
       <button class="icon" id="homebtn" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg></button>
+      <button class="icon themebtn" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" fill="none"/></g><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
       <div class="mid">
         <div class="best" id="best">Best 0</div>
         <div class="score" id="score" aria-live="polite">0</div>
@@ -372,16 +382,28 @@ let drag = null, ret = null, rainbowAt = -1, shownSkin = 0, skinPending = false,
 const skinOf = n => n % 4;
 const now = () => performance.now() / 1000;
 
+// Sizes the game to the space that's really there, so the page never has to scroll.
+// Upright, the tray sits under the board; on a short, wide screen it sits beside it.
 function layout() {
-  const w = cv.clientWidth; if (!w) return; dpr = Math.min(3, window.devicePixelRatio || 1);
-  const pad = 4, bp = w * .025, cell = (w - 2 * pad - 2 * bp) / 8;
-  const boardTop = pad, boardSize = w - 2 * pad, trayTop = boardTop + boardSize + cell * .3, trayH = cell * 3.3;
-  const h = Math.round(trayTop + trayH);
-  L = { w, h, pad, bp, cell, block: cell * .9, boardX: pad, boardY: boardTop, boardSize, ix: pad + bp, iy: boardTop + bp, trayTop, trayH, trayScale: .55 };
+  const view = $('game'), wrap = cv.parentElement, hudRow = cv.previousElementSibling;
+  if (view.hidden) return;
+  const vs = getComputedStyle(view), px = k => parseFloat(vs[k]) || 0;
+  const availW = view.clientWidth - px('paddingLeft') - px('paddingRight');
+  const availH = view.clientHeight - px('paddingTop') - px('paddingBottom') - hudRow.offsetHeight - (parseFloat(getComputedStyle(hudRow).marginBottom) || 0);
+  if (availW <= 0 || availH <= 0) return;
+  const side = availW > availH * 1.35 && availH < 420;
+  const w = Math.floor(side ? Math.min(availW, availH * 1.42) : Math.min(560, availW, availH / 1.44));
+  wrap.style.width = w + 'px'; fitScore();
+  dpr = Math.min(3, window.devicePixelRatio || 1);
+  const bw = side ? w / 1.42 : w;   // the board's share of the width
+  const pad = 4, bp = bw * .025, cell = (bw - 2 * pad - 2 * bp) / 8;
+  const boardTop = pad, boardSize = bw - 2 * pad, trayTop = boardTop + boardSize + cell * .3, trayH = cell * 3.3;
+  const h = Math.round(side ? bw : trayTop + trayH);
+  L = { w, h, bw, side, pad, bp, cell, block: cell * .9, boardX: pad, boardY: boardTop, boardSize, ix: pad + bp, iy: boardTop + bp, trayTop, trayH, trayScale: .55 };
   cv.style.height = h + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
 }
 const cellXY = i => [L.ix + (i % 8) * L.cell + L.cell / 2, L.iy + Math.floor(i / 8) * L.cell + L.cell / 2];
-const slotCenter = k => [L.w * (k * 2 + 1) / 6, L.trayTop + L.trayH / 2];
+const slotCenter = k => L.side ? [(L.bw + L.w) / 2, L.h * (k * 2 + 1) / 6] : [L.w * (k * 2 + 1) / 6, L.trayTop + L.trayH / 2];
 
 function drawPiece(s, cx, cy, scale, t, alpha = 1, skin = shownSkin, tint = null, tintAmt = 0, rainbow = 0, slot = 0) {
   const c = L.cell * scale, b = L.block * scale;
@@ -597,8 +619,14 @@ function place(slot, r0, c0) {
   hud(true); save();
   if (state.over) { clearTimeout(overTimer); overTimer = setTimeout(showOver, n >= MAX_LINES ? 2400 : 700); }
 }
+// Shrinks a long score so it stays between the buttons on a narrow phone.
+function fitScore() {
+  const el = $('score'), room = el.parentElement.clientWidth;
+  el.style.fontSize = '';
+  if (room && el.scrollWidth > room) el.style.fontSize = Math.floor(parseFloat(getComputedStyle(el).fontSize) * room / el.scrollWidth) + 'px';
+}
 function hud(pop) {
-  $('score').textContent = state.score.toLocaleString('en-US');
+  $('score').textContent = state.score.toLocaleString('en-US'); fitScore();
   $('best').textContent = 'Best ' + state.best.toLocaleString('en-US');
   $('playbtn').textContent = state.score > 0 && !state.over ? 'Continue  ·  ' + state.score.toLocaleString('en-US') : 'Play';
   $('homenew').hidden = !(state.score > 0 && !state.over);
@@ -628,8 +656,8 @@ cv.addEventListener('pointerdown', e => {
   audioInit();
   if (state.over || drag) return;
   const [x, y] = pt(e);
-  if (y < L.trayTop - L.cell * .4) return;
-  const slot = Math.min(2, Math.max(0, Math.floor(x / (L.w / 3))));
+  if (L.side ? x < L.bw : y < L.trayTop - L.cell * .4) return;
+  const slot = Math.min(2, Math.max(0, Math.floor(L.side ? y / (L.h / 3) : x / (L.w / 3))));
   if (state.tray[slot] === null) return;
   const s = SHAPES[state.tray[slot]], touch = e.pointerType !== 'mouse';
   ret = null;
@@ -657,11 +685,15 @@ function endDrag(e, cancel) {
 }
 cv.addEventListener('pointerup', e => endDrag(e, false));
 cv.addEventListener('pointercancel', e => endDrag(e, true));
+// While playing, a finger or trackpad anywhere on the screen never scrolls or zooms the page.
+for (const type of ['touchmove', 'wheel'])
+  document.addEventListener(type, e => { if (!$('game').hidden && e.cancelable) e.preventDefault(); }, { passive: false });
 $('newgame').addEventListener('click', () => { audioInit(); newGame(); });
 $('again').addEventListener('click', () => { audioInit(); newGame(); });
 function route() {
   const play = location.hash === '#play';
   $('home').hidden = play; $('game').hidden = !play;
+  document.documentElement.classList.toggle('playing', play);
   if (play) { layout(); if (state.over) showOver(); } else $('over').hidden = true;
   window.scrollTo(0, 0);
 }
@@ -672,16 +704,28 @@ $('homebtn').addEventListener('click', () => { location.hash = 'home'; });
 $('menu').addEventListener('click', () => { location.hash = 'home'; });
 $('sound').addEventListener('click', () => { state.sound = !state.sound; if (state.sound) { audioInit(); } hud(); save(); });
 
-function retheme() { P = isDark() ? DARK : LIGHT; }
+// ───────────────────────── Light / dark ─────────────────────────
+// The choice is kept in this browser. A small script in <head> applies it before the first paint.
+function retheme() {
+  P = isDark() ? DARK : LIGHT;
+  for (const b of document.querySelectorAll('.themebtn')) b.setAttribute('aria-label', isDark() ? 'Switch to light mode' : 'Switch to dark mode');
+}
+for (const b of document.querySelectorAll('.themebtn')) b.addEventListener('click', () => {
+  const next = isDark() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('blockblurst.theme', next); } catch (e) {}
+  retheme();
+});
 new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
+retheme();
 
 // ───────────────────────── Boot ─────────────────────────
 function start(saved) {
   state = load(saved); bestAtStart = state.best;
   shownSkin = skinOf(state.cleanBoards);
   const resize = new ResizeObserver(() => { layout(); });
-  resize.observe(cv);
+  resize.observe($('game'));
   layout(); hud(); route();
   requestAnimationFrame(frame);
 }
